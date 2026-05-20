@@ -1,0 +1,74 @@
+#include <ginac/ginac.h>
+#include <spinach/spinach.hpp>
+
+#include <cstdlib>
+#include <iostream>
+
+namespace {
+
+void require_equal(const GiNaC::ex &actual, const GiNaC::ex &expected) {
+  if (!actual.is_equal(expected)) {
+    std::cerr << "expected: " << expected << "\nactual:   " << actual << '\n';
+    std::abort();
+  }
+}
+
+} // namespace
+
+int main() {
+  using namespace spinach;
+
+  require_equal(simplify_spinor(spa("1", "1")), 0);
+  require_equal(simplify_spinor(spb("2", "2")), 0);
+  require_equal(simplify_spinor(spa("2", "1")), -spa("1", "2"));
+  require_equal(simplify_spinor(spb("3", "1")), -spb("1", "3"));
+  require_equal(simplify_spinor(sij("2", "1")), sij("1", "2"));
+  require_equal(simplify_spinor(sij("2", "2")), 0);
+
+  require_equal(simplify_spinor(spa("1", "1") * spb("2", "3")), 0);
+  require_equal(simplify_spinor(spa("2", "1") * spb("3", "1")),
+                spa("1", "2") * spb("1", "3"));
+  require_equal(simplify_spinor(spa("2", "1") + spb("3", "1")),
+                -spa("1", "2") - spb("1", "3"));
+  require_equal(simplify_spinor(GiNaC::pow(spa("2", "1"), 2)),
+                GiNaC::pow(spa("1", "2"), 2));
+
+  const auto rational_term =
+      GiNaC::pow(spa("6", "4"), 2) /
+      (spa("2", "1") * spa("3", "2") * spa("4", "3") * spa("6", "5"));
+  const auto canonical_rational_term =
+      GiNaC::pow(spa("4", "6"), 2) /
+      (spa("1", "2") * spa("2", "3") * spa("3", "4") * spa("5", "6"));
+  require_equal(simplify_spinor(rational_term), canonical_rational_term);
+
+  const auto once =
+      simplify_spinor(rational_term + sij("3", "1") * spb("2", "1"));
+  require_equal(simplify_spinor(once), once);
+
+  const auto angle_schouten = spa("1", "2") * spa("3", "4") +
+                              spa("1", "3") * spa("4", "2") +
+                              spa("1", "4") * spa("2", "3");
+  if (simplify_spinor(angle_schouten).is_zero()) {
+    std::cerr << "Schouten simplification unexpectedly active; update this "
+                 "scope test.\n";
+    std::abort();
+  }
+
+  // s_ij = <i j>[j i]
+  require_equal(to_mandelstam(spa("1", "2") * spb("2", "1")), sij("1", "2"));
+  require_equal(to_mandelstam(spa("2", "1") * spb("1", "2")), sij("1", "2"));
+  require_equal(to_mandelstam(spb("2", "1") * spa("1", "2")), sij("1", "2"));
+  require_equal(to_mandelstam(2 * spa("1", "2") * spb("2", "1")),
+                2 * sij("1", "2"));
+
+  require_equal(to_mandelstam(spa("1", "2") * spb("3", "1")),
+                spa("1", "2") * spb("3", "1"));
+  require_equal(to_mandelstam(spa("1", "2") * spb("1", "2")),
+                spa("1", "2") * spb("1", "2"));
+
+  const auto mandelstam_once =
+      simplify_spinor(to_mandelstam(spa("1", "2") * spb("2", "1")));
+  require_equal(simplify_spinor(mandelstam_once), mandelstam_once);
+
+  std::cout << "simplification tests passed\n";
+}
