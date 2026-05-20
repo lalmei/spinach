@@ -1,0 +1,5 @@
+build/
+site/
+.venv-docs/
+.git/
+.cache/

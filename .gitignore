@@ -1,0 +1,14 @@
+build/
+site/
+.venv-docs/
+.tools/
+build/doxygen/
+docs/reference/api/
+*.egg-info/
+compile_commands.json
+*.o
+*.a
+*.so
+*.dylib
+*.dSYM/
+.cache/
