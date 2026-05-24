@@ -1,8 +1,7 @@
 #include <spinach/spinor.hpp>
 
+#include <spinach/chain.hpp>
 #include <spinach/symbols.hpp>
-
-#include <sstream>
 
 namespace spinach {
 namespace {
@@ -36,14 +35,19 @@ GiNaC::ex sij(const GiNaC::symbol &i, const GiNaC::symbol &j) {
 }
 
 GiNaC::ex spinor_chain(const std::vector<std::string> &labels) {
-  std::ostringstream first;
-  for (std::size_t idx = 0; idx < labels.size(); ++idx) {
-    if (idx != 0) {
-      first << "|";
-    }
-    first << labels[idx];
+  if (labels.empty()) {
+    return make_spinor_chain(SpinorChain{"", "", {}});
   }
-  return make_spinor_symbol(SpinorSymbolKind::Chain, first.str(), "");
+  if (labels.size() == 1) {
+    return make_spinor_chain(SpinorChain{labels[0], labels[0], {}});
+  }
+
+  SpinorChain chain{labels.front(), labels.back(), {}};
+  chain.segments.reserve(labels.size() > 2 ? labels.size() - 2 : 0);
+  for (std::size_t idx = 1; idx + 1 < labels.size(); ++idx) {
+    chain.segments.push_back({ChainSegmentKind::Slash, labels[idx]});
+  }
+  return make_spinor_chain(chain);
 }
 
 } // namespace spinach
