@@ -12,6 +12,8 @@ The project is currently a small foundation: it provides symbolic angle brackets
 - pkg-config
 - GiNaC
 - CLN
+- CLI11, optional for the command-line interface
+- yaml-cpp, optional for the command-line interface
 - Python 3, for documentation builds
 - Docker, optional but recommended for a reproducible development shell
 
@@ -79,7 +81,40 @@ int main() {
 }
 ```
 
-The `examples/amplitude_basis.cpp` program shows an Antares-style rational spinor term and the current Schouten simplification boundary.
+The `examples/amplitude_basis.cpp` program shows an Antares-style rational spinor term and a standard Schouten combination reduced to zero.
+
+## YAML CLI
+
+When CLI11 and yaml-cpp are available, the build also produces a `spinach` executable:
+
+```sh
+build/spinach eval tests/cli_simplify.yaml
+build/spinach eval --simplify path/to/expression.yaml
+build/spinach eval --format latex path/to/expression.yaml
+```
+
+YAML expressions use a small operator tree:
+
+```yaml
+expression:
+  mul:
+    - spa: ["2", "1"]
+    - spb: ["3", "1"]
+simplify: true
+format: latex
+```
+
+Supported operators are `spa`, `spb`, `sij`, `chain`, `chain_endpoints`, `chain_slash`, `chain_gamma`, `add`, `mul`, `pow`, `neg`, `symbol`, and `number`. Supported output formats are `internal` and `latex`.
+
+Runnable YAML examples live under `examples/`:
+
+```sh
+make cli-example
+build/spinach eval examples/basic.yaml
+build/spinach eval --format latex examples/basic.yaml
+build/spinach eval examples/rational_basis.yaml
+build/spinach eval examples/schouten.yaml
+```
 
 ## Documentation
 
@@ -115,21 +150,24 @@ Implemented:
 - recursive simplification through sums, products, and powers
 - antisymmetry for angle and square brackets
 - symmetry for Mandelstam invariants
-- regression tests for rational spinor terms, idempotent simplification, and current Schouten limitations
+- Schouten identity reduction for angle and square bracket bilinears
+- Mandelstam elimination in sums using linear momentum-conservation relations
+- structured spinor chains with slash and gamma insertions, endpoint canonicalization, and gamma sorting
+- LaTeX-like display formatting via `format_latex`
+- regression tests for rational spinor terms, idempotent simplification, and Schouten reduction
 
 Limitations:
 
-- spinor chains are represented only as symbolic placeholders
-- no Schouten identities
-- no momentum-conservation system
+- spinor chains lack contractions, traces, and chain-to-bracket expansion
+- no declared momentum-conservation contexts or kinematic assumptions
 - no massive-spinor support
 - no dimensional-regularization model
-- no full expression canonicalization
+- no full expression canonicalization beyond bracket, Schouten, and Mandelstam rules
 
 ## Roadmap
 
-- introduce a richer internal representation for spinor chains
-- add Schouten and momentum-conservation simplifiers
+- add chain contractions, traces, and chain-to-bracket expansion
+- add assumption-aware momentum-conservation contexts
 - support assumptions and particle ordering contexts
 - add massive spinor-helicity objects
 - improve pretty-printing for bracket notation

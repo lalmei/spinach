@@ -1,6 +1,6 @@
 # Examples
 
-The project ships small C++ examples under `examples/`.
+The project ships small C++ and YAML examples under `examples/`.
 
 Run all examples with:
 
@@ -15,6 +15,21 @@ Or run a specific executable after building:
 ./build/examples/amplitude_basis
 ```
 
+Run the YAML CLI examples with:
+
+```sh
+make cli-example
+```
+
+Or run them one at a time after building:
+
+```sh
+./build/spinach eval examples/basic.yaml
+./build/spinach eval --format latex examples/basic.yaml
+./build/spinach eval examples/rational_basis.yaml
+./build/spinach eval examples/schouten.yaml
+```
+
 ## Basic simplification
 
 `examples/basic.cpp` constructs a simple spinor product and applies the recursive simplifier:
@@ -26,13 +41,38 @@ auto reduced = simplify_spinor(expr);
 
 The square bracket is reordered, so the expression picks up a minus sign.
 
-Expected output currently uses Spinach's internal GiNaC symbol names:
+Expected output with the default internal format uses Spinach's GiNaC symbol names:
 
 ```text
 -__spinach_spa(1,2)*__spinach_spb(1,2)
 ```
 
-Pretty bracket printing is planned, but not implemented.
+Use `format_latex` or the CLI `--format latex` option for bracket notation.
+
+The same expression can be written for the YAML CLI as:
+
+```yaml
+expression:
+  mul:
+    - spa: ["1", "2"]
+    - spb: ["2", "1"]
+simplify: true
+```
+
+Run it with:
+
+```sh
+./build/spinach eval examples/basic.yaml
+./build/spinach eval --format latex examples/basic.yaml
+```
+
+The `latex` output format renders the same simplified result as:
+
+```text
+-\langle 1\,2\rangle [1\,2]
+```
+
+You can also put `format: latex` in the YAML file when the display format should travel with the example.
 
 ## Rational basis term
 
@@ -57,7 +97,36 @@ spa("5", "6")
 
 The squared numerator becomes `spa("4", "6")^2`. The sign from reversing `spa("6", "4")` drops out because the factor is squared.
 
-## Schouten boundary
+The YAML form uses `pow` with an exponent of `-1` to represent the denominator:
+
+```yaml
+expression:
+  mul:
+    - pow:
+        base:
+          spa: ["6", "4"]
+        exponent:
+          number: 2
+    - pow:
+        base:
+          mul:
+            - spa: ["2", "1"]
+            - spa: ["3", "2"]
+            - spa: ["4", "3"]
+            - spa: ["6", "5"]
+        exponent:
+          number: -1
+simplify: true
+```
+
+Run it with:
+
+```sh
+./build/spinach eval examples/rational_basis.yaml
+./build/spinach eval --format latex examples/rational_basis.yaml
+```
+
+## Schouten simplification
 
 The same example includes the standard angle-bracket Schouten combination:
 
@@ -67,7 +136,35 @@ spa("1", "3") * spa("4", "2") +
 spa("1", "4") * spa("2", "3");
 ```
 
-This is intentionally not reduced to zero yet. It is a regression marker for the current scope and a clear target for the future Schouten layer.
+`simplify_spinor` reduces this expression to zero. The CLI example encodes the same case:
+
+```yaml
+expression:
+  add:
+    - mul:
+        - spa: ["1", "2"]
+        - spa: ["3", "4"]
+    - mul:
+        - spa: ["1", "3"]
+        - spa: ["4", "2"]
+    - mul:
+        - spa: ["1", "4"]
+        - spa: ["2", "3"]
+simplify: true
+```
+
+Expected output:
+
+```text
+0
+```
+
+Run it with:
+
+```sh
+./build/spinach eval examples/schouten.yaml
+./build/spinach eval --format latex examples/schouten.yaml
+```
 
 ## Writing your own example
 

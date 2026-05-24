@@ -10,6 +10,8 @@ Spinach requires:
 - pkg-config
 - GiNaC
 - CLN
+- CLI11, optional for the YAML CLI
+- yaml-cpp, optional for the YAML CLI
 
 Docker is recommended when those dependencies are not installed locally.
 
@@ -38,13 +40,13 @@ The build creates a `spinach` library, two test executables, and the example pro
 
 ## Build options
 
-Spinach defines two Meson options:
+Spinach defines these Meson options:
 
 ```sh
-meson setup build -Dbuild_tests=true -Dbuild_examples=true
+meson setup build -Dbuild_tests=true -Dbuild_examples=true -Dbuild_cli=auto
 ```
 
-Both options default to `true`. Meson's standard `default_library` option also works:
+Tests and examples default to `true`. The CLI defaults to `auto`, so Meson builds it when CLI11 and yaml-cpp are available. Meson's standard `default_library` option also works:
 
 ```sh
 meson setup build -Ddefault_library=static
@@ -64,6 +66,7 @@ make configure
 make build
 make test
 make example
+make cli-example
 ```
 
 The helper script builds the image if needed and opens an interactive shell:

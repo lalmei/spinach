@@ -13,21 +13,23 @@ The intent is to grow toward practical symbolic manipulation of helicity amplitu
 - Mandelstam invariants with `sij(i, j)` for `s_{ij}`
 - Recursive simplification through sums, products, and powers
 - Canonical bracket ordering
-- Basic symbolic spinor-chain placeholders
+- Schouten identity reduction for angle and square bracket bilinears
+- Mandelstam elimination in sums from linear momentum-conservation relations
+- Structured spinor chains with slash and gamma insertions, endpoint canonicalization, and gamma sorting
+- LaTeX-like display formatting for Spinach expressions
 
 ## Project goals
 
 Spinach should be useful as a C++ symbolic layer for amplitude work where expressions are naturally written in spinor-helicity notation. The first design constraint is that the objects remain normal GiNaC expressions, so users can combine Spinach with GiNaC expansion, collection, substitution, and printing workflows.
 
-The short-term goal is a reliable algebraic core with regression tests. The longer-term goal is a layered system for Schouten simplification, momentum-conservation contexts, chain manipulation, trace conversion, and numerical cross-checking.
+The short-term goal is a reliable algebraic core with regression tests. The longer-term goal is a layered system for assumption-aware momentum contexts, chain manipulation, trace conversion, and numerical cross-checking.
 
 ## Current boundaries
 
-- Schouten identities are not implemented yet
-- Momentum conservation is not implemented yet
-- Spinor chains are placeholders, not a full chain algebra
+- Spinor chains lack contractions, traces, and chain-to-bracket expansion
+- Mandelstam elimination is algebraic only; there is no declared kinematic setup
 - There is no numerical kinematics engine
-- Pretty printing still uses internal GiNaC symbol names
+- Display formatting is intentionally small and does not try to be a full GiNaC LaTeX printer
 - Labels are ordered lexicographically, so `"10"` sorts before `"2"`
 
 ## Minimal example
@@ -44,7 +46,7 @@ int main() {
   auto expr = spa("1", "2") * spb("2", "1");
   auto reduced = simplify_spinor(expr);
 
-  std::cout << reduced << '\n';
+  std::cout << format_latex(reduced) << '\n';
 }
 ```
 

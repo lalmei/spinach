@@ -69,19 +69,24 @@ to_mandelstam(spa("1", "2") * spb("2", "1"))  // sij("1", "2")
 
 ## Spinor chains
 
-Spinor chains represent longer contracted structures such as:
+Spinor chains represent contracted structures such as:
 
 ```text
-<i|p + q|j]
+<i|p|j>
+<i|γ^μ|j>
+<i|γ^μ p̸ γ^ν|j>
 ```
 
-Current support is only a symbolic placeholder:
+Structured chains are built with explicit segment types:
 
 ```cpp
-spinor_chain({"i", "p+q", "j"})
+chain("i", "j");                              // endpoint-only
+chain_slash("i", "P", "j");                   // single slash insertion
+chain_gamma("i", {"mu", "nu"}, "j");          // gamma insertions
+spinor_chain({"i", "P", "j"});                // sugar for slash-only chains
 ```
 
-The placeholder is useful for testing recursive simplification around chains, but it does not yet implement chain sorting, contractions, traces, or momentum conservation.
+The simplifier canonicalizes endpoint order and contiguous gamma insertions. Endpoint reversal flips the sign; adjacent gamma matrices anticommute within each contiguous run. Contractions, traces, and chain-to-bracket expansion are not implemented yet.
 
 ## Canonical ordering
 
@@ -95,6 +100,6 @@ This is simple and deterministic, but it is not a physics-aware particle orderin
 
 ## Scope of simplification
 
-Spinach currently performs local algebraic simplification. It does not know about a complete kinematic setup, declared masslessness, momentum conservation, reference spinors, or generated phase-space points.
+Spinach applies local bracket rules, Schouten reductions on four-label bilinears, and linear Mandelstam elimination in sums when enough labels are present. It does not know about a complete kinematic setup, declared masslessness, reference spinors, or generated phase-space points.
 
-That distinction is deliberate: local simplification should be reliable without global assumptions, while future assumption-aware simplifiers can be built as separate layers.
+That distinction is deliberate: the current simplifier should stay reliable without global assumptions, while future assumption-aware layers can build on top of it.

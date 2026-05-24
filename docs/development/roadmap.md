@@ -4,19 +4,14 @@ Spinach should grow by adding narrow, testable algebra layers instead of trying 
 
 ## Near term
 
-- Improve printing so expressions display in bracket notation
-- Add a structured representation for spinor chains
-- Add tests for chain placeholders and future chain expansion
 - Add more amplitude-inspired rational expression fixtures
 - Extend `to_mandelstam` to sums of bracket products and mixed-term amplitude patterns
 
 ## Algebra
 
-- Schouten identities
-- Momentum-conservation contexts
-- Chain sorting and chain simplification
+- Assumption-aware momentum-conservation contexts
+- Chain contractions and trace conversion
 - Chain-to-spinor expansion
-- Trace conversion
 - Derivatives with respect to spinor variables
 
 ## Kinematics
