@@ -1,0 +1,17 @@
+expression:
+  mul:
+    - pow:
+        base:
+          spa: ["6", "4"]
+        exponent:
+          number: 2
+    - pow:
+        base:
+          mul:
+            - spa: ["2", "1"]
+            - spa: ["3", "2"]
+            - spa: ["4", "3"]
+            - spa: ["6", "5"]
+        exponent:
+          number: -1
+simplify: true
