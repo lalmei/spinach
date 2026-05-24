@@ -15,8 +15,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gdb \
     vim \
     nano \
+    doxygen \
+    curl \
+    unzip \
+    libcli11-dev \
     libginac-dev \
     libcln-dev \
+    libyaml-cpp-dev \
     catch2 \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*

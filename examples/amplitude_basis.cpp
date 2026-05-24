@@ -16,9 +16,7 @@ int main() {
 
   std::cout << "canonical basis term: " << simplify_spinor(basis_term) << '\n';
 
-  // This is a standard angle-bracket Schouten combination. Spinach currently
-  // canonicalizes bracket order but intentionally does not reduce Schouten
-  // identities; this example marks the boundary of the first implementation.
-  std::cout << "current Schouten boundary: "
+  // Standard angle-bracket Schouten combination; simplify_spinor reduces it to 0.
+  std::cout << "Schouten combination: "
             << simplify_spinor(schouten_combination) << '\n';
 }

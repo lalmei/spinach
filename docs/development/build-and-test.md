@@ -49,6 +49,8 @@ make docker-shell
 
 The development image installs the C++ toolchain, Meson/Ninja, GiNaC, CLN, formatting/debugging tools, Python virtualenv support, and Zensical documentation dependencies.
 
+The image also installs CLI11 and yaml-cpp so the optional YAML-driven `spinach` executable is built by default.
+
 ## Test philosophy
 
 The tests are intentionally assert-based and small. They cover:
@@ -59,7 +61,8 @@ The tests are intentionally assert-based and small. They cover:
 - Mandelstam symmetry
 - recursive simplification in sums and products
 - powers and reciprocal factors
+- Schouten identity reduction for angle and square bracket bilinears
+- Mandelstam elimination in sums
 - idempotence
-- current non-implementation of Schouten identities
 
 As the algebra grows, tests should stay close to the rule being introduced. Larger amplitude-inspired fixtures are useful, but they should not be the only coverage for a rule.
