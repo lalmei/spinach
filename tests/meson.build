@@ -10,5 +10,27 @@ test_simplify = executable(
   dependencies: spinach_dep,
 )
 
+test_format = executable(
+  'test_format',
+  'test_format.cpp',
+  dependencies: spinach_dep,
+)
+
+test_chain = executable(
+  'test_chain',
+  'test_chain.cpp',
+  dependencies: spinach_dep,
+)
+
 test('spinor', test_spinor)
 test('simplify', test_simplify)
+test('format', test_format)
+test('chain', test_chain)
+
+if build_cli
+  test('cli_yaml', spinach_cli, args: ['eval', files('cli_simplify.yaml')])
+  test('cli_yaml_latex', spinach_cli, args: ['eval', '--format', 'latex', files('cli_simplify.yaml')])
+  test('cli_basic_example', spinach_cli, args: ['eval', files('../examples/basic.yaml')])
+  test('cli_rational_basis_example', spinach_cli, args: ['eval', files('../examples/rational_basis.yaml')])
+  test('cli_schouten_example', spinach_cli, args: ['eval', files('../examples/schouten.yaml')])
+endif

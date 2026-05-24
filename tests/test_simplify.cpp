@@ -48,11 +48,12 @@ int main() {
   const auto angle_schouten = spa("1", "2") * spa("3", "4") +
                               spa("1", "3") * spa("4", "2") +
                               spa("1", "4") * spa("2", "3");
-  if (simplify_spinor(angle_schouten).is_zero()) {
-    std::cerr << "Schouten simplification unexpectedly active; update this "
-                 "scope test.\n";
-    std::abort();
-  }
+  require_equal(simplify_spinor(angle_schouten), 0);
+
+  const auto square_schouten = spb("1", "2") * spb("3", "4") +
+                               spb("1", "3") * spb("4", "2") +
+                               spb("1", "4") * spb("2", "3");
+  require_equal(simplify_spinor(square_schouten), 0);
 
   // s_ij = <i j>[j i]
   require_equal(to_mandelstam(spa("1", "2") * spb("2", "1")), sij("1", "2"));
