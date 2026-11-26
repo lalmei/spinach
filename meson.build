@@ -26,9 +26,12 @@ public_include = include_directories('include')
 spinach_sources = files(
   'src/chain.cpp',
   'src/format.cpp',
+  'src/kinematics.cpp',
+  'src/massive.cpp',
   'src/spinor.cpp',
   'src/symbols.cpp',
   'src/simplify.cpp',
+  'src/tensor.cpp',
 )
 
 spinach_lib = library(
@@ -59,10 +62,13 @@ endif
 install_headers(
   'include/spinach/chain.hpp',
   'include/spinach/format.hpp',
+  'include/spinach/kinematics.hpp',
+  'include/spinach/massive.hpp',
   'include/spinach/spinach.hpp',
   'include/spinach/spinor.hpp',
   'include/spinach/symbols.hpp',
   'include/spinach/simplify.hpp',
+  'include/spinach/tensor.hpp',
   subdir: 'spinach',
 )
 

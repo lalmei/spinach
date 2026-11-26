@@ -71,5 +71,34 @@ int main() {
       simplify_spinor(to_mandelstam(spa("1", "2") * spb("2", "1")));
   require_equal(simplify_spinor(mandelstam_once), mandelstam_once);
 
+  // Sum of bracket products -> sum of Mandelstam invariants
+  require_equal(
+      to_mandelstam(spa("1", "2") * spb("2", "1") +
+                    spa("1", "3") * spb("3", "1")),
+      sij("1", "2") + sij("1", "3"));
+
+  // Product with extra bracket factor (non-numeric coefficient)
+  require_equal(
+      to_mandelstam(spa("1", "2") * spb("2", "1") * spa("3", "4")),
+      sij("1", "2") * spa("3", "4"));
+
+  // Multiple convertible pairs in one product
+  require_equal(
+      to_mandelstam(spa("1", "2") * spb("2", "1") * spa("3", "4") *
+                    spb("4", "3")),
+      sij("1", "2") * sij("3", "4"));
+
+  // Mixed: convertible pair + non-matching bracket
+  require_equal(
+      to_mandelstam(spa("1", "2") * spb("2", "1") * spb("3", "4")),
+      sij("1", "2") * spb("3", "4"));
+
+  // Symbolic coefficient
+  {
+    GiNaC::symbol x("x");
+    require_equal(to_mandelstam(x * spa("1", "2") * spb("2", "1")),
+                  x * sij("1", "2"));
+  }
+
   std::cout << "simplification tests passed\n";
 }

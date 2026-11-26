@@ -104,7 +104,7 @@ simplify: true
 format: latex
 ```
 
-Supported operators are `spa`, `spb`, `sij`, `chain`, `chain_endpoints`, `chain_slash`, `chain_gamma`, `add`, `mul`, `pow`, `neg`, `symbol`, and `number`. Supported output formats are `internal` and `latex`.
+Supported operators are `spa`, `spb`, `sij`, `mspa`, `mspb`, `mass`, `lg_eps`, `epsv`, `dot`, `metric`, `chain`, `chain_endpoints`, `chain_slash`, `chain_gamma`, `add`, `mul`, `pow`, `neg`, `symbol`, and `number`. Supported output formats are `internal` and `latex`.
 
 Runnable YAML examples live under `examples/`:
 
@@ -146,12 +146,20 @@ Implemented:
 - `spa(i, j)` for angle brackets `<i j>`
 - `spb(i, j)` for square brackets `[i j]`
 - `sij(i, j)` for Mandelstam invariants `s_{ij}`
+- `mspa(p, I, q, J)` and `mspb(p, I, q, J)` for massive spinor brackets
+- `mass(p)`, `lg_eps(I, J)`, and `epsv(p, I, J, mu)` for massive masses, little-group epsilon tensors, and massive vector polarization symbols
+- `dot(p, q)` and `metric(mu, nu)` for Lorentz dot products and metric tensors
+- `KinematicContext` for opt-in massless and massive momentum assumptions
 - string and `GiNaC::symbol` label overloads
 - recursive simplification through sums, products, and powers
 - antisymmetry for angle and square brackets
 - symmetry for Mandelstam invariants
 - Schouten identity reduction for angle and square bracket bilinears
 - Mandelstam elimination in sums using linear momentum-conservation relations
+- same-momentum massive spinor contractions to symbolic masses and little-group epsilon tensors
+- exact massive-vector transversality for `dot(p, epsv(p, I, J, mu))`
+- unique metric contractions into explicit `epsv` Lorentz indices
+- context-dependent mass-shell reductions for `dot(p, p)`
 - structured spinor chains with slash and gamma insertions, endpoint canonicalization, and gamma sorting
 - LaTeX-like display formatting via `format_latex`
 - regression tests for rational spinor terms, idempotent simplification, and Schouten reduction
@@ -159,16 +167,16 @@ Implemented:
 Limitations:
 
 - spinor chains lack contractions, traces, and chain-to-bracket expansion
-- no declared momentum-conservation contexts or kinematic assumptions
-- no massive-spinor support
+- no context-aware momentum-conservation elimination yet
+- no general massive vector contractions beyond unique metric-`epsv` index replacement, normalization, or polarization sums
 - no dimensional-regularization model
 - no full expression canonicalization beyond bracket, Schouten, and Mandelstam rules
 
 ## Roadmap
 
 - add chain contractions, traces, and chain-to-bracket expansion
-- add assumption-aware momentum-conservation contexts
+- add context-aware momentum-conservation elimination
 - support assumptions and particle ordering contexts
-- add massive spinor-helicity objects
+- add massive spinor-helicity identities and vector polarization algebra
 - improve pretty-printing for bracket notation
 - expand examples into realistic amplitude manipulations

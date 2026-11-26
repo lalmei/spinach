@@ -1,12 +1,15 @@
 #include <spinach/simplify.hpp>
 
 #include <spinach/chain.hpp>
+#include <spinach/massive.hpp>
 #include <spinach/spinor.hpp>
 #include <spinach/symbols.hpp>
+#include <spinach/tensor.hpp>
 
 #include <algorithm>
 #include <array>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <utility>
@@ -68,6 +71,269 @@ sorted_four_labels(const SpinorSymbol &left, const SpinorSymbol &right) {
 }
 
 GiNaC::ex simplify_leaf(const GiNaC::ex &expr);
+GiNaC::ex simplify_little_group_epsilon(const GiNaC::ex &expr);
+
+std::string massive_label_key(const MassiveSpinorLabel &label) {
+  return label.momentum + ":" + label.little_group;
+}
+
+bool same_massive_momentum(const MassiveSpinorLabel &left,
+                           const MassiveSpinorLabel &right) {
+  return left.momentum == right.momentum;
+}
+
+GiNaC::ex make_massive_bracket(const MassiveSpinorBracket &bracket) {
+  if (bracket.kind == MassiveBracketKind::Angle) {
+    return mspa(bracket.left.momentum, bracket.left.little_group,
+                bracket.right.momentum, bracket.right.little_group);
+  }
+  return mspb(bracket.left.momentum, bracket.left.little_group,
+              bracket.right.momentum, bracket.right.little_group);
+}
+
+GiNaC::ex
+massive_same_momentum_contraction(const MassiveSpinorBracket &bracket) {
+  const auto epsilon = simplify_little_group_epsilon(
+      lg_eps(bracket.left.little_group, bracket.right.little_group));
+  if (epsilon.is_zero()) {
+    return 0;
+  }
+
+  const auto momentum_mass = mass(bracket.left.momentum);
+  if (bracket.kind == MassiveBracketKind::Angle) {
+    return -momentum_mass * epsilon;
+  }
+  return momentum_mass * epsilon;
+}
+
+GiNaC::ex simplify_massive_bracket(const GiNaC::ex &expr) {
+  const auto parsed = parse_massive_spinor_bracket(expr);
+  if (!parsed) {
+    return expr;
+  }
+
+  if (same_massive_momentum(parsed->left, parsed->right)) {
+    return massive_same_momentum_contraction(*parsed);
+  }
+
+  if (massive_label_key(parsed->right) < massive_label_key(parsed->left)) {
+    MassiveSpinorBracket reversed{parsed->kind, parsed->right, parsed->left};
+    return -make_massive_bracket(reversed);
+  }
+
+  return expr;
+}
+
+GiNaC::ex simplify_little_group_epsilon(const GiNaC::ex &expr) {
+  const auto parsed = parse_lg_eps(expr);
+  if (!parsed) {
+    return expr;
+  }
+
+  if (parsed->first == parsed->second) {
+    return 0;
+  }
+  if (parsed->second < parsed->first) {
+    return -lg_eps(parsed->second, parsed->first);
+  }
+  return expr;
+}
+
+GiNaC::ex simplify_massive_vector(const GiNaC::ex &expr) {
+  const auto parsed = parse_massive_vector(expr);
+  if (!parsed) {
+    return expr;
+  }
+
+  if (parsed->second_little_group < parsed->first_little_group) {
+    return epsv(parsed->momentum, parsed->second_little_group,
+                parsed->first_little_group, parsed->lorentz_index);
+  }
+  return expr;
+}
+
+std::string lorentz_operand_key(const LorentzOperand &operand) {
+  switch (operand.kind) {
+  case LorentzOperandKind::Momentum:
+    return "0:" + operand.momentum;
+  case LorentzOperandKind::MassiveVector:
+    return "1:" + operand.momentum + ":" + operand.lorentz_index + ":" +
+           operand.first_little_group + ":" + operand.second_little_group;
+  }
+  return "";
+}
+
+LorentzOperand canonicalize_lorentz_operand(LorentzOperand operand) {
+  if (operand.kind == LorentzOperandKind::MassiveVector &&
+      operand.second_little_group < operand.first_little_group) {
+    std::swap(operand.first_little_group, operand.second_little_group);
+  }
+  return operand;
+}
+
+bool is_matching_momentum_vector_pair(const LorentzOperand &left,
+                                      const LorentzOperand &right) {
+  return left.kind == LorentzOperandKind::Momentum &&
+         right.kind == LorentzOperandKind::MassiveVector &&
+         left.momentum == right.momentum;
+}
+
+GiNaC::ex simplify_lorentz_dot(const GiNaC::ex &expr) {
+  const auto parsed = parse_dot(expr);
+  if (!parsed) {
+    return expr;
+  }
+
+  auto left = canonicalize_lorentz_operand(parsed->left);
+  auto right = canonicalize_lorentz_operand(parsed->right);
+
+  if (is_matching_momentum_vector_pair(left, right) ||
+      is_matching_momentum_vector_pair(right, left)) {
+    return 0;
+  }
+
+  if (lorentz_operand_key(right) < lorentz_operand_key(left)) {
+    std::swap(left, right);
+  }
+
+  const auto normalized = dot(left, right);
+  if (!normalized.is_equal(expr)) {
+    return normalized;
+  }
+  return expr;
+}
+
+GiNaC::ex simplify_metric(const GiNaC::ex &expr) {
+  const auto parsed = parse_metric(expr);
+  if (!parsed) {
+    return expr;
+  }
+
+  if (parsed->second < parsed->first) {
+    return metric(parsed->second, parsed->first);
+  }
+  return expr;
+}
+
+std::optional<GiNaC::ex>
+make_indexed_lorentz_operand(const LorentzOperand &operand) {
+  switch (operand.kind) {
+  case LorentzOperandKind::MassiveVector:
+    return GiNaC::ex(epsv(operand.momentum, operand.first_little_group,
+                          operand.second_little_group, operand.lorentz_index));
+  case LorentzOperandKind::Momentum:
+    break;
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string>
+metric_replacement_index(const MetricTensor &metric_tensor,
+                         const LorentzOperand &operand) {
+  if (operand.kind != LorentzOperandKind::MassiveVector ||
+      metric_tensor.first == metric_tensor.second) {
+    return std::nullopt;
+  }
+
+  if (operand.lorentz_index == metric_tensor.first) {
+    return metric_tensor.second;
+  }
+  if (operand.lorentz_index == metric_tensor.second) {
+    return metric_tensor.first;
+  }
+  return std::nullopt;
+}
+
+std::map<std::string, int>
+lorentz_index_counts(const GiNaC::exvector &factors) {
+  std::map<std::string, int> counts;
+  for (const auto &factor : factors) {
+    if (const auto metric_tensor = parse_metric(factor)) {
+      ++counts[metric_tensor->first];
+      ++counts[metric_tensor->second];
+      continue;
+    }
+
+    if (const auto operand = parse_lorentz_operand(factor);
+        operand && operand->kind == LorentzOperandKind::MassiveVector) {
+      ++counts[operand->lorentz_index];
+    }
+  }
+  return counts;
+}
+
+GiNaC::ex product_from_factors(const GiNaC::exvector &factors) {
+  GiNaC::ex result = 1;
+  for (const auto &factor : factors) {
+    result *= factor;
+  }
+  return result;
+}
+
+std::optional<GiNaC::ex>
+contract_metric_vector_product(const GiNaC::exvector &input_factors) {
+  GiNaC::exvector factors = input_factors;
+  bool changed = false;
+  bool progress = true;
+
+  while (progress) {
+    progress = false;
+    const auto counts = lorentz_index_counts(factors);
+
+    for (std::size_t metric_idx = 0; metric_idx < factors.size(); ++metric_idx) {
+      const auto metric_tensor = parse_metric(factors[metric_idx]);
+      if (!metric_tensor || metric_tensor->first == metric_tensor->second) {
+        continue;
+      }
+
+      for (std::size_t vector_idx = 0; vector_idx < factors.size();
+           ++vector_idx) {
+        if (vector_idx == metric_idx) {
+          continue;
+        }
+
+        auto operand = parse_lorentz_operand(factors[vector_idx]);
+        if (!operand) {
+          continue;
+        }
+
+        const auto replacement =
+            metric_replacement_index(*metric_tensor, *operand);
+        if (!replacement) {
+          continue;
+        }
+
+        const auto matched_count = counts.find(operand->lorentz_index);
+        const auto replacement_count = counts.find(*replacement);
+        if (matched_count == counts.end() || replacement_count == counts.end() ||
+            matched_count->second != 2 || replacement_count->second != 1) {
+          continue;
+        }
+
+        operand->lorentz_index = *replacement;
+        *operand = canonicalize_lorentz_operand(*operand);
+        const auto rewritten = make_indexed_lorentz_operand(*operand);
+        if (!rewritten) {
+          continue;
+        }
+        factors[metric_idx] = 1;
+        factors[vector_idx] = *rewritten;
+        changed = true;
+        progress = true;
+        break;
+      }
+
+      if (progress) {
+        break;
+      }
+    }
+  }
+
+  if (!changed) {
+    return std::nullopt;
+  }
+  return product_from_factors(factors);
+}
 
 GiNaC::ex convert_bracket_product_to_mandelstam(const GiNaC::ex &expr) {
   if (!GiNaC::is_a<GiNaC::mul>(expr)) {
@@ -75,48 +341,64 @@ GiNaC::ex convert_bracket_product_to_mandelstam(const GiNaC::ex &expr) {
   }
 
   GiNaC::ex coefficient = 1;
-  std::optional<SpinorSymbol> angle;
-  std::optional<SpinorSymbol> square;
-
-  const auto visit_factor = [&](const GiNaC::ex &factor) {
-    if (const auto parsed = parse_spinor_symbol(factor)) {
-      if (parsed->kind == SpinorSymbolKind::Angle) {
-        if (angle) {
-          return false;
-        }
-        angle = *parsed;
-        return true;
-      }
-      if (parsed->kind == SpinorSymbolKind::Square) {
-        if (square) {
-          return false;
-        }
-        square = *parsed;
-        return true;
-      }
-      return false;
-    }
-
-    coefficient *= factor;
-    return coefficient.info(GiNaC::info_flags::numeric);
-  };
+  std::vector<SpinorSymbol> angles;
+  std::vector<SpinorSymbol> squares;
+  std::vector<GiNaC::ex> angle_exprs;
+  std::vector<GiNaC::ex> square_exprs;
 
   for (std::size_t i = 0; i < expr.nops(); ++i) {
-    if (!visit_factor(expr.op(i))) {
-      return expr;
+    const auto &factor = expr.op(i);
+    if (const auto parsed = parse_spinor_symbol(factor)) {
+      if (parsed->kind == SpinorSymbolKind::Angle) {
+        angles.push_back(*parsed);
+        angle_exprs.push_back(factor);
+        continue;
+      }
+      if (parsed->kind == SpinorSymbolKind::Square) {
+        squares.push_back(*parsed);
+        square_exprs.push_back(factor);
+        continue;
+      }
+    }
+    coefficient *= factor;
+  }
+
+  GiNaC::ex mandelstam_product = 1;
+  std::vector<bool> square_used(squares.size(), false);
+  bool any_paired = false;
+
+  for (std::size_t a = 0; a < angles.size(); ++a) {
+    bool paired = false;
+    for (std::size_t s = 0; s < squares.size(); ++s) {
+      if (square_used[s]) {
+        continue;
+      }
+      if (angles[a].first == squares[s].second &&
+          angles[a].second == squares[s].first) {
+        mandelstam_product *=
+            simplify_leaf(sij(angles[a].first, angles[a].second));
+        square_used[s] = true;
+        paired = true;
+        any_paired = true;
+        break;
+      }
+    }
+    if (!paired) {
+      coefficient *= angle_exprs[a];
     }
   }
 
-  if (!angle || !square) {
+  for (std::size_t s = 0; s < squares.size(); ++s) {
+    if (!square_used[s]) {
+      coefficient *= square_exprs[s];
+    }
+  }
+
+  if (!any_paired) {
     return expr;
   }
 
-  if (angle->first == square->second && angle->second == square->first) {
-    return coefficient *
-           simplify_leaf(sij(angle->first, angle->second));
-  }
-
-  return expr;
+  return coefficient * mandelstam_product;
 }
 
 GiNaC::ex rebuild_to_mandelstam(const GiNaC::ex &expr) {
@@ -189,8 +471,8 @@ classify_schouten_term(const GiNaC::ex &term, SpinorSymbolKind kind,
 }
 
 bool extract_bilinear_brackets(const GiNaC::ex &term, SpinorSymbolKind kind,
-                                 GiNaC::ex &coefficient, SpinorSymbol &left,
-                                 SpinorSymbol &right) {
+                               GiNaC::ex &coefficient, SpinorSymbol &left,
+                               SpinorSymbol &right) {
   coefficient = 1;
   std::vector<SpinorSymbol> brackets;
 
@@ -274,12 +556,10 @@ GiNaC::ex apply_schouten_identities(const GiNaC::ex &expr) {
         continue;
       }
 
-      result += (c0 - c2) *
-                 canonicalize_bracket_product(
-                     schouten_monomial(kind, labels, 0));
-      result += (c1 - c2) *
-                 canonicalize_bracket_product(
-                     schouten_monomial(kind, labels, 1));
+      result += (c0 - c2) * canonicalize_bracket_product(
+                                schouten_monomial(kind, labels, 0));
+      result += (c1 - c2) * canonicalize_bracket_product(
+                                schouten_monomial(kind, labels, 1));
     }
 
     return result.expand();
@@ -302,12 +582,31 @@ GiNaC::ex simplify_leaf(const GiNaC::ex &expr) {
   }
 
   const auto &symbol = *parsed;
-  if (symbol.kind == SpinorSymbolKind::Chain) {
+  switch (symbol.kind) {
+  case SpinorSymbolKind::Chain: {
     const auto normalized = canonicalize_spinor_chain(expr);
     if (!normalized.is_equal(expr)) {
       return normalized;
     }
     return expr;
+  }
+  case SpinorSymbolKind::MassiveAngle:
+  case SpinorSymbolKind::MassiveSquare:
+    return simplify_massive_bracket(expr);
+  case SpinorSymbolKind::Mass:
+    return expr;
+  case SpinorSymbolKind::LittleGroupEpsilon:
+    return simplify_little_group_epsilon(expr);
+  case SpinorSymbolKind::MassiveVector:
+    return simplify_massive_vector(expr);
+  case SpinorSymbolKind::LorentzDot:
+    return simplify_lorentz_dot(expr);
+  case SpinorSymbolKind::Metric:
+    return simplify_metric(expr);
+  case SpinorSymbolKind::Angle:
+  case SpinorSymbolKind::Square:
+  case SpinorSymbolKind::Mandelstam:
+    break;
   }
 
   if (symbol.first == symbol.second) {
@@ -345,6 +644,21 @@ void collect_spinor_labels(const GiNaC::ex &expr,
   }
 
   if (const auto parsed = parse_spinor_symbol(expr)) {
+    switch (parsed->kind) {
+    case SpinorSymbolKind::Angle:
+    case SpinorSymbolKind::Square:
+    case SpinorSymbolKind::Mandelstam:
+      break;
+    case SpinorSymbolKind::Chain:
+    case SpinorSymbolKind::MassiveAngle:
+    case SpinorSymbolKind::MassiveSquare:
+    case SpinorSymbolKind::Mass:
+    case SpinorSymbolKind::LittleGroupEpsilon:
+    case SpinorSymbolKind::MassiveVector:
+    case SpinorSymbolKind::LorentzDot:
+    case SpinorSymbolKind::Metric:
+      return;
+    }
     if (!parsed->first.empty()) {
       labels.insert(parsed->first);
     }
@@ -528,6 +842,18 @@ GiNaC::ex rebuild_container(const GiNaC::ex &expr) {
     simplified.push_back(new_op);
   }
 
+  if (GiNaC::is_a<GiNaC::mul>(expr)) {
+    if (const auto contracted = contract_metric_vector_product(simplified)) {
+      return contracted->expand();
+    }
+
+    if (!changed) {
+      return simplify_leaf(expr);
+    }
+
+    return product_from_factors(simplified).expand();
+  }
+
   if (!changed && GiNaC::is_a<GiNaC::add>(expr)) {
     return finalize_sum(expr);
   }
@@ -542,14 +868,6 @@ GiNaC::ex rebuild_container(const GiNaC::ex &expr) {
       result += term;
     }
     return finalize_sum(result.expand());
-  }
-
-  if (GiNaC::is_a<GiNaC::mul>(expr)) {
-    GiNaC::ex result = 1;
-    for (const auto &factor : simplified) {
-      result *= factor;
-    }
-    return result.expand();
   }
 
   if (GiNaC::is_a<GiNaC::power>(expr) && simplified.size() == 2) {

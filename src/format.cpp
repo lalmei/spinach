@@ -1,7 +1,9 @@
 #include <spinach/format.hpp>
 
 #include <spinach/chain.hpp>
+#include <spinach/massive.hpp>
 #include <spinach/symbols.hpp>
+#include <spinach/tensor.hpp>
 
 #include <algorithm>
 #include <sstream>
@@ -28,6 +30,50 @@ struct FormattedFactor {
 
 std::string label_pair(const SpinorSymbol &symbol) {
   return symbol.first + "\\," + symbol.second;
+}
+
+std::string format_massive_spinor_label(const MassiveSpinorLabel &label) {
+  return label.momentum + "^{" + label.little_group + "}";
+}
+
+std::string format_massive_spinor_bracket(const MassiveSpinorBracket &bracket) {
+  const auto labels = format_massive_spinor_label(bracket.left) + "\\," +
+                      format_massive_spinor_label(bracket.right);
+  if (bracket.kind == MassiveBracketKind::Angle) {
+    return "\\langle " + labels + "\\rangle";
+  }
+  return "[" + labels + "]";
+}
+
+std::string format_little_group_epsilon(
+    const std::pair<std::string, std::string> &indices) {
+  return "\\epsilon^{" + indices.first + indices.second + "}";
+}
+
+std::string format_massive_vector(const MassiveVector &vector) {
+  return "\\varepsilon^{" + vector.lorentz_index + "}_{" + vector.momentum +
+         "," + vector.first_little_group + vector.second_little_group + "}";
+}
+
+std::string format_lorentz_operand(const LorentzOperand &operand) {
+  switch (operand.kind) {
+  case LorentzOperandKind::Momentum:
+    return operand.momentum;
+  case LorentzOperandKind::MassiveVector:
+    return format_massive_vector(
+        MassiveVector{operand.momentum, operand.first_little_group,
+                      operand.second_little_group, operand.lorentz_index});
+  }
+  return "";
+}
+
+std::string format_lorentz_dot(const LorentzDot &dot_product) {
+  return format_lorentz_operand(dot_product.left) + "\\cdot " +
+         format_lorentz_operand(dot_product.right);
+}
+
+std::string format_metric_tensor(const MetricTensor &metric_tensor) {
+  return "g^{" + metric_tensor.first + "\\," + metric_tensor.second + "}";
 }
 
 std::string format_gamma_index(const std::string &index) {
@@ -69,12 +115,55 @@ std::string format_spinor_symbol(const SpinorSymbol &symbol) {
   case SpinorSymbolKind::Mandelstam:
     return "s_{" + symbol.first + symbol.second + "}";
   case SpinorSymbolKind::Chain: {
-    const auto chain = parse_spinor_chain(
-        make_spinor_symbol(SpinorSymbolKind::Chain, symbol.first, symbol.second));
+    const auto chain = parse_spinor_chain(make_spinor_symbol(
+        SpinorSymbolKind::Chain, symbol.first, symbol.second));
     if (chain) {
       return format_spinor_chain(*chain);
     }
     return "\\langle " + symbol.first + "\\rangle";
+  }
+  case SpinorSymbolKind::MassiveAngle:
+  case SpinorSymbolKind::MassiveSquare: {
+    const auto bracket = parse_massive_spinor_bracket(
+        make_spinor_symbol(symbol.kind, symbol.first, symbol.second));
+    if (bracket) {
+      return format_massive_spinor_bracket(*bracket);
+    }
+    return symbol.first + "," + symbol.second;
+  }
+  case SpinorSymbolKind::Mass:
+    return "m_{" + symbol.first + "}";
+  case SpinorSymbolKind::LittleGroupEpsilon: {
+    const auto epsilon = parse_lg_eps(
+        make_spinor_symbol(symbol.kind, symbol.first, symbol.second));
+    if (epsilon) {
+      return format_little_group_epsilon(*epsilon);
+    }
+    return "\\epsilon^{" + symbol.first + symbol.second + "}";
+  }
+  case SpinorSymbolKind::MassiveVector: {
+    const auto vector = parse_massive_vector(
+        make_spinor_symbol(symbol.kind, symbol.first, symbol.second));
+    if (vector) {
+      return format_massive_vector(*vector);
+    }
+    return "\\varepsilon_{" + symbol.first + "," + symbol.second + "}";
+  }
+  case SpinorSymbolKind::LorentzDot: {
+    const auto dot_product =
+        parse_dot(make_spinor_symbol(symbol.kind, symbol.first, symbol.second));
+    if (dot_product) {
+      return format_lorentz_dot(*dot_product);
+    }
+    return symbol.first + "\\cdot " + symbol.second;
+  }
+  case SpinorSymbolKind::Metric: {
+    const auto metric_tensor = parse_metric(
+        make_spinor_symbol(symbol.kind, symbol.first, symbol.second));
+    if (metric_tensor) {
+      return format_metric_tensor(*metric_tensor);
+    }
+    return "g^{" + symbol.first + "\\," + symbol.second + "}";
   }
   }
   return "";
@@ -88,10 +177,24 @@ int symbol_rank(SpinorSymbolKind kind) {
     return 1;
   case SpinorSymbolKind::Mandelstam:
     return 2;
-  case SpinorSymbolKind::Chain:
+  case SpinorSymbolKind::LorentzDot:
     return 3;
+  case SpinorSymbolKind::Metric:
+    return 4;
+  case SpinorSymbolKind::MassiveAngle:
+    return 5;
+  case SpinorSymbolKind::MassiveSquare:
+    return 6;
+  case SpinorSymbolKind::LittleGroupEpsilon:
+    return 7;
+  case SpinorSymbolKind::Mass:
+    return 8;
+  case SpinorSymbolKind::MassiveVector:
+    return 9;
+  case SpinorSymbolKind::Chain:
+    return 10;
   }
-  return 4;
+  return 11;
 }
 
 FormattedFactor format_factor(const GiNaC::ex &factor) {
@@ -115,7 +218,7 @@ FormattedFactor format_factor(const GiNaC::ex &factor) {
   }
 
   const auto text = format_expr(factor, Precedence::Product);
-  return {4, text, text};
+  return {11, text, text};
 }
 
 std::string parenthesize_if_needed(const std::string &text, Precedence current,

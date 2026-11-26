@@ -12,10 +12,17 @@ namespace spinach {
 
 /// @brief Kind of interned Spinach symbol stored in GiNaC.
 enum class SpinorSymbolKind {
-  Angle,     ///< Angle bracket symbol.
-  Square,    ///< Square bracket symbol.
-  Mandelstam, ///< Mandelstam invariant symbol.
-  Chain,     ///< Spinor chain symbol.
+  Angle,              ///< Angle bracket symbol.
+  Square,             ///< Square bracket symbol.
+  Mandelstam,         ///< Mandelstam invariant symbol.
+  Chain,              ///< Spinor chain symbol.
+  MassiveAngle,       ///< Massive angle bracket symbol.
+  MassiveSquare,      ///< Massive square bracket symbol.
+  Mass,               ///< Massive momentum mass symbol.
+  LittleGroupEpsilon, ///< Little-group epsilon tensor symbol.
+  MassiveVector,      ///< Massive vector polarization symbol.
+  LorentzDot,         ///< Lorentz dot product symbol.
+  Metric,             ///< Lorentz metric tensor symbol.
 };
 
 /// @brief Parsed interned Spinach symbol metadata.
@@ -28,7 +35,8 @@ struct SpinorSymbol {
 /// @brief Parse a GiNaC expression into interned Spinach symbol metadata.
 ///
 /// This is a low-level helper for tooling and tests. Prefer the public
-/// constructors in spinor.hpp and chain.hpp for normal use.
+/// constructors in spinor.hpp, chain.hpp, massive.hpp, and tensor.hpp for
+/// normal use.
 ///
 /// @param expr Symbolic expression to inspect.
 /// @return Parsed metadata, or @c std::nullopt if @p expr is not recognized.

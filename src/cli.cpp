@@ -60,6 +60,47 @@ require_label_pair(const YAML::Node &node, const std::string &context) {
 
 GiNaC::ex parse_expression(const YAML::Node &node);
 
+struct DotOperand {
+  bool is_momentum;
+  std::string momentum;
+  GiNaC::ex vector;
+};
+
+DotOperand parse_dot_operand(const YAML::Node &node,
+                             const std::string &context) {
+  if (!node) {
+    throw std::runtime_error(context + " is missing");
+  }
+  if (node.IsScalar()) {
+    return DotOperand{true, node.as<std::string>(), 0};
+  }
+  if (node.IsMap()) {
+    return DotOperand{false, "", parse_expression(node)};
+  }
+  throw std::runtime_error(context +
+                           " must be a momentum label or vector expression");
+}
+
+GiNaC::ex parse_dot_product(const YAML::Node &node) {
+  if (!node || !node.IsSequence() || node.size() != 2) {
+    throw std::runtime_error("dot must contain exactly two operands");
+  }
+
+  const auto left = parse_dot_operand(node[0], "dot[0]");
+  const auto right = parse_dot_operand(node[1], "dot[1]");
+
+  if (left.is_momentum && right.is_momentum) {
+    return spinach::dot(left.momentum, right.momentum);
+  }
+  if (left.is_momentum) {
+    return spinach::dot(left.momentum, right.vector);
+  }
+  if (right.is_momentum) {
+    return spinach::dot(left.vector, right.momentum);
+  }
+  return spinach::dot(left.vector, right.vector);
+}
+
 GiNaC::ex parse_sum(const YAML::Node &node) {
   if (!node || !node.IsSequence()) {
     throw std::runtime_error("add must be a sequence of expressions");
@@ -121,6 +162,51 @@ GiNaC::ex parse_expression_map(const YAML::Node &node) {
   if (op == "sij") {
     const auto [first, second] = require_label_pair(value, "sij");
     return spinach::sij(first, second);
+  }
+
+  if (op == "mspa") {
+    const auto labels = require_labels(value, "mspa");
+    if (labels.size() != 4) {
+      throw std::runtime_error(
+          "mspa must contain momentum, index, momentum, index");
+    }
+    return spinach::mspa(labels[0], labels[1], labels[2], labels[3]);
+  }
+
+  if (op == "mspb") {
+    const auto labels = require_labels(value, "mspb");
+    if (labels.size() != 4) {
+      throw std::runtime_error(
+          "mspb must contain momentum, index, momentum, index");
+    }
+    return spinach::mspb(labels[0], labels[1], labels[2], labels[3]);
+  }
+
+  if (op == "mass") {
+    return spinach::mass(require_label(value, "mass"));
+  }
+
+  if (op == "lg_eps") {
+    const auto [first, second] = require_label_pair(value, "lg_eps");
+    return spinach::lg_eps(first, second);
+  }
+
+  if (op == "epsv") {
+    const auto labels = require_labels(value, "epsv");
+    if (labels.size() != 4) {
+      throw std::runtime_error("epsv must contain momentum, first index, "
+                               "second index, lorentz index");
+    }
+    return spinach::epsv(labels[0], labels[1], labels[2], labels[3]);
+  }
+
+  if (op == "dot") {
+    return parse_dot_product(value);
+  }
+
+  if (op == "metric") {
+    const auto [first, second] = require_label_pair(value, "metric");
+    return spinach::metric(first, second);
   }
 
   if (op == "chain") {

@@ -21,6 +21,20 @@ std::string kind_name(SpinorSymbolKind kind) {
     return "sij";
   case SpinorSymbolKind::Chain:
     return "chain";
+  case SpinorSymbolKind::MassiveAngle:
+    return "mspa";
+  case SpinorSymbolKind::MassiveSquare:
+    return "mspb";
+  case SpinorSymbolKind::Mass:
+    return "mass";
+  case SpinorSymbolKind::LittleGroupEpsilon:
+    return "lgeps";
+  case SpinorSymbolKind::MassiveVector:
+    return "epsv";
+  case SpinorSymbolKind::LorentzDot:
+    return "dot";
+  case SpinorSymbolKind::Metric:
+    return "metric";
   }
   return "unknown";
 }
@@ -37,6 +51,27 @@ std::optional<SpinorSymbolKind> parse_kind(const std::string &name) {
   }
   if (name == "chain") {
     return SpinorSymbolKind::Chain;
+  }
+  if (name == "mspa") {
+    return SpinorSymbolKind::MassiveAngle;
+  }
+  if (name == "mspb") {
+    return SpinorSymbolKind::MassiveSquare;
+  }
+  if (name == "mass") {
+    return SpinorSymbolKind::Mass;
+  }
+  if (name == "lgeps") {
+    return SpinorSymbolKind::LittleGroupEpsilon;
+  }
+  if (name == "epsv") {
+    return SpinorSymbolKind::MassiveVector;
+  }
+  if (name == "dot") {
+    return SpinorSymbolKind::LorentzDot;
+  }
+  if (name == "metric") {
+    return SpinorSymbolKind::Metric;
   }
   return std::nullopt;
 }

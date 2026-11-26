@@ -23,6 +23,10 @@ __spinach_spa(1,2)
 __spinach_spb(1,2)
 __spinach_sij(1,2)
 __spinach_chain(1>2@S:P,)
+__spinach_mspa(p:I,q:J)
+__spinach_epsv(p:mu,I:J)
+__spinach_dot(mom:p,epsv:p:mu:I:J)
+__spinach_metric(mu,nu)
 ```
 
 Chains encode structured segments in the `first` payload field:
@@ -43,9 +47,17 @@ The simplifier calls `parse_spinor_symbol` to recognize Spinach-owned symbols an
 - the first label
 - the second label
 
-For chains, `parse_spinor_chain` decodes the structured payload into endpoints and segments.
+For chains, `parse_spinor_chain` decodes the structured payload into endpoints and segments. Massive objects have their own typed parser helpers such as `parse_massive_spinor_bracket`, `parse_lg_eps`, and `parse_massive_vector`. Tensor objects use typed helpers such as `parse_dot`, `parse_lorentz_operand`, and `parse_metric`.
+
+Metric-vector contraction is implemented as a product-level pass over parsed tensor factors. The pass rewrites only unique contractions between a non-diagonal `metric(mu, nu)` factor and a supported explicit vector operand such as `epsv(..., nu)`. It does not infer contractions from printed names and does not contract metric chains, vector-vector products, or traces.
 
 Expressions that are not Spinach symbols are left alone.
+
+## Kinematic contexts
+
+`KinematicContext` is plain public state for assumptions that should not be global rewrite rules. The context-aware `simplify_spinor(expr, context)` overload lives outside the default simplifier path: it runs the default simplifier, applies explicit context assumptions, and then runs the default simplifier again for ordinary GiNaC cleanup.
+
+The first implemented context rules are mass-shell reductions for `dot(p,p)`. Momentum-conservation label sets are recorded on the context but are not yet consumed by the existing Mandelstam elimination pass.
 
 ## Simplifier shape
 
@@ -55,7 +67,7 @@ The simplifier has three layers:
 - recursive rebuilding for GiNaC containers
 - sum-level reduction for Schouten identities and linear Mandelstam elimination
 
-Leaf simplification handles local bracket, invariant, and chain canonicalization rules. Chain simplification runs through `canonicalize_spinor_chain` before bracket rules on other symbol kinds. Recursive rebuilding walks supported GiNaC expression types, simplifies operands, and rebuilds the expression so GiNaC can perform ordinary algebraic cleanup. Sum-level reduction runs after an add has been rebuilt and applies the global Schouten and Mandelstam rules.
+Leaf simplification handles local bracket, invariant, chain, massive-object, and tensor-object canonicalization rules. Chain simplification runs through `canonicalize_spinor_chain` before bracket rules on other symbol kinds. Recursive rebuilding walks supported GiNaC expression types, simplifies operands, and rebuilds the expression so GiNaC can perform ordinary algebraic cleanup. Sum-level reduction runs after an add has been rebuilt and applies the global Schouten and Mandelstam rules. Context-dependent rules are kept in the context-aware overload rather than folded into the default leaf pass.
 
 ## Chain representation
 

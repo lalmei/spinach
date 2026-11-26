@@ -22,10 +22,31 @@ test_chain = executable(
   dependencies: spinach_dep,
 )
 
+test_massive = executable(
+  'test_massive',
+  'test_massive.cpp',
+  dependencies: spinach_dep,
+)
+
+test_kinematics = executable(
+  'test_kinematics',
+  'test_kinematics.cpp',
+  dependencies: spinach_dep,
+)
+
+test_tensor = executable(
+  'test_tensor',
+  'test_tensor.cpp',
+  dependencies: spinach_dep,
+)
+
 test('spinor', test_spinor)
 test('simplify', test_simplify)
 test('format', test_format)
 test('chain', test_chain)
+test('massive', test_massive)
+test('kinematics', test_kinematics)
+test('tensor', test_tensor)
 
 if build_cli
   test('cli_yaml', spinach_cli, args: ['eval', files('cli_simplify.yaml')])
