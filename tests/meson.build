@@ -10,6 +10,12 @@ test_simplify = executable(
   dependencies: spinach_dep,
 )
 
+test_amplitudes = executable(
+  'test_amplitudes',
+  'test_amplitudes.cpp',
+  dependencies: spinach_dep,
+)
+
 test_format = executable(
   'test_format',
   'test_format.cpp',
@@ -42,6 +48,7 @@ test_tensor = executable(
 
 test('spinor', test_spinor)
 test('simplify', test_simplify)
+test('amplitudes', test_amplitudes)
 test('format', test_format)
 test('chain', test_chain)
 test('massive', test_massive)

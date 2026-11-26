@@ -348,70 +348,80 @@ contract_metric_vector_product(const GiNaC::exvector &input_factors) {
   return product_from_factors(factors);
 }
 
+struct BracketPower {
+  SpinorSymbol bracket;
+  GiNaC::ex base;
+  GiNaC::numeric exponent;
+};
+
+std::optional<BracketPower> integral_bracket_power(const GiNaC::ex &factor) {
+  GiNaC::ex base = factor;
+  GiNaC::numeric exponent = 1;
+  if (GiNaC::is_a<GiNaC::power>(factor)) {
+    const auto power = factor.op(1);
+    if (!GiNaC::is_a<GiNaC::numeric>(power) ||
+        !GiNaC::ex_to<GiNaC::numeric>(power).is_integer()) {
+      return std::nullopt;
+    }
+    exponent = GiNaC::ex_to<GiNaC::numeric>(power);
+    base = factor.op(0);
+  }
+  const auto bracket = parse_spinor_symbol(base);
+  if (!bracket || (bracket->kind != SpinorSymbolKind::Angle &&
+                   bracket->kind != SpinorSymbolKind::Square)) {
+    return std::nullopt;
+  }
+  return BracketPower{*bracket, base, exponent};
+}
+
 GiNaC::ex convert_bracket_product_to_mandelstam(const GiNaC::ex &expr) {
   if (!GiNaC::is_a<GiNaC::mul>(expr)) {
     return expr;
   }
 
-  GiNaC::ex coefficient = 1;
-  std::vector<SpinorSymbol> angles;
-  std::vector<SpinorSymbol> squares;
-  std::vector<GiNaC::ex> angle_exprs;
-  std::vector<GiNaC::ex> square_exprs;
-
+  GiNaC::ex product = 1;
+  std::vector<BracketPower> angles, squares;
   for (std::size_t i = 0; i < expr.nops(); ++i) {
-    const auto &factor = expr.op(i);
-    if (const auto parsed = parse_spinor_symbol(factor)) {
-      if (parsed->kind == SpinorSymbolKind::Angle) {
-        angles.push_back(*parsed);
-        angle_exprs.push_back(factor);
+    const auto factor = expr.op(i);
+    const auto power = integral_bracket_power(factor);
+    if (!power) {
+      product *= factor;
+      continue;
+    }
+    auto &powers =
+        power->bracket.kind == SpinorSymbolKind::Angle ? angles : squares;
+    powers.push_back(*power);
+  }
+
+  for (auto &angle : angles) {
+    for (auto &square : squares) {
+      if (angle.bracket.first != square.bracket.second ||
+          angle.bracket.second != square.bracket.first) {
         continue;
       }
-      if (parsed->kind == SpinorSymbolKind::Square) {
-        squares.push_back(*parsed);
-        square_exprs.push_back(factor);
+      // Pair only on the same side of the fraction. Keep any excess power
+      // on its original bracket, even for arbitrarily large GiNaC integers.
+      GiNaC::numeric pairs;
+      if (angle.exponent.is_positive() && square.exponent.is_positive()) {
+        pairs = std::min(angle.exponent, square.exponent);
+      } else if (angle.exponent.is_negative() &&
+                 square.exponent.is_negative()) {
+        pairs = std::max(angle.exponent, square.exponent);
+      } else {
         continue;
       }
+      const auto invariant =
+          simplify_leaf(sij(angle.bracket.first, angle.bracket.second));
+      product *= GiNaC::pow(invariant, pairs);
+      angle.exponent -= pairs;
+      square.exponent -= pairs;
     }
-    coefficient *= factor;
+    product *= GiNaC::pow(angle.base, angle.exponent);
   }
-
-  GiNaC::ex mandelstam_product = 1;
-  std::vector<bool> square_used(squares.size(), false);
-  bool any_paired = false;
-
-  for (std::size_t a = 0; a < angles.size(); ++a) {
-    bool paired = false;
-    for (std::size_t s = 0; s < squares.size(); ++s) {
-      if (square_used[s]) {
-        continue;
-      }
-      if (angles[a].first == squares[s].second &&
-          angles[a].second == squares[s].first) {
-        mandelstam_product *=
-            simplify_leaf(sij(angles[a].first, angles[a].second));
-        square_used[s] = true;
-        paired = true;
-        any_paired = true;
-        break;
-      }
-    }
-    if (!paired) {
-      coefficient *= angle_exprs[a];
-    }
+  for (const auto &square : squares) {
+    product *= GiNaC::pow(square.base, square.exponent);
   }
-
-  for (std::size_t s = 0; s < squares.size(); ++s) {
-    if (!square_used[s]) {
-      coefficient *= square_exprs[s];
-    }
-  }
-
-  if (!any_paired) {
-    return expr;
-  }
-
-  return coefficient * mandelstam_product;
+  return product;
 }
 
 GiNaC::ex rebuild_to_mandelstam(const GiNaC::ex &expr) {
@@ -439,7 +449,7 @@ GiNaC::ex rebuild_to_mandelstam(const GiNaC::ex &expr) {
     for (const auto &term : converted) {
       result += term;
     }
-    return result.expand();
+    return result;
   }
 
   if (GiNaC::is_a<GiNaC::mul>(expr)) {
@@ -447,7 +457,7 @@ GiNaC::ex rebuild_to_mandelstam(const GiNaC::ex &expr) {
     for (const auto &factor : converted) {
       result *= factor;
     }
-    return convert_bracket_product_to_mandelstam(result.expand());
+    return convert_bracket_product_to_mandelstam(result);
   }
 
   if (GiNaC::is_a<GiNaC::power>(expr) && converted.size() == 2) {

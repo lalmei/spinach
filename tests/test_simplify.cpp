@@ -107,5 +107,25 @@ int main() {
                   x * sij("1", "2"));
   }
 
+  const auto angle12 = spa("1", "2");
+  const auto square21 = spb("2", "1");
+  const auto s12 = sij("1", "2");
+  require_equal(to_mandelstam(GiNaC::pow(angle12, 3) * square21),
+                GiNaC::pow(angle12, 2) * s12);
+  require_equal(to_mandelstam(1 / (angle12 * GiNaC::pow(square21, 2))),
+                1 / (s12 * square21));
+  require_equal(to_mandelstam(angle12 / square21), angle12 / square21);
+  require_equal(to_mandelstam(GiNaC::sqrt(angle12) * GiNaC::sqrt(square21)),
+                GiNaC::sqrt(angle12) * GiNaC::sqrt(square21));
+
+  const GiNaC::numeric big_power("100000000000000000000");
+  require_equal(to_mandelstam(GiNaC::pow(angle12, big_power) *
+                              GiNaC::pow(square21, big_power)),
+                GiNaC::pow(s12, big_power));
+  const auto nested = 1 + spa("3", "4") * spb("4", "3");
+  require_equal(
+      to_mandelstam(angle12 * square21 * GiNaC::pow(nested, big_power)),
+      s12 * GiNaC::pow(1 + sij("3", "4"), big_power));
+
   std::cout << "simplification tests passed\n";
 }

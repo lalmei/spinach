@@ -43,11 +43,11 @@ GiNaC::ex simplify_spinor(const GiNaC::ex &expr,
 /// order) and replaces each matched pair with @c sij(i,j). The convention is
 /// the massless relation \f$s_{ij} = \langle ij\rangle[ji]\f$.
 ///
-/// Multiple bracket pairs in a single product are all converted. Remaining
-/// factors -- numeric, symbolic, or unmatched brackets -- are preserved as
-/// coefficients. Expressions inside sums, products, and powers are processed
-/// recursively. Does not apply Schouten identities or momentum-conservation
-/// elimination; call simplify_spinor afterward if needed.
+/// Matching pairs combine according to their integer multiplicities in the
+/// numerator or denominator. Unmatched bracket powers and other factors
+/// keep their multiplicities. Sums, products, and powers are processed
+/// recursively. Call simplify_spinor afterward for Schouten reduction, or
+/// simplify_spinor with a KinematicContext for momentum-conservation rules.
 ///
 /// @param expr Input expression containing Spinach spinor objects.
 /// @return Expression with matching bracket pairs rewritten to @c sij.
