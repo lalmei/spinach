@@ -1,0 +1,13 @@
+# All momenta are outgoing. For four massless legs, s12 = s34.
+kinematics:
+  massless: ["1", "2", "3", "4"]
+  momentum_conservation:
+    - ["1", "2", "3", "4"]
+expression:
+  add:
+    - to_mandelstam:
+        mul:
+          - spa: ["1", "2"]
+          - spb: ["2", "1"]
+    - neg: {sij: ["3", "4"]}
+simplify: true

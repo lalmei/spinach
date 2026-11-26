@@ -166,6 +166,50 @@ Run it with:
 ./build/spinach eval --format latex examples/schouten.yaml
 ```
 
+## Four-point momentum conservation
+
+At four massless points, an all-outgoing momentum sum gives
+`p1 + p2 = -(p3 + p4)`. Squaring both sides gives `s12 = s34`.
+The following document converts the bracket product to `s12` and
+checks this equality. Run `build/spinach eval examples/four_point.yaml`
+to get `0`.
+
+```yaml
+kinematics:
+  massless: ["1", "2", "3", "4"]
+  momentum_conservation:
+    - ["1", "2", "3", "4"]
+expression:
+  add:
+    - to_mandelstam:
+        mul:
+          - spa: ["1", "2"]
+          - spb: ["2", "1"]
+    - neg: {sij: ["3", "4"]}
+simplify: true
+```
+
+Use `simplify: true` or `--simplify` to apply the declared kinematics.
+Without the conservation declaration, the difference of the two invariants
+remains symbolic. The `massive` list also accepts labels for mass-shell rules.
+
+For a chain of null momenta, the expression below expands `<a|p|b]`
+to `<a p>[p b]`. Use `chirality: square` for a square bracket on the left.
+The operator takes the endpoints and slash momenta as null. The CLI reports an error if any is declared massive.
+
+```yaml
+expression:
+  expand_massless_chain:
+    chirality: angle
+    chain: {chain: [a, p, b]}
+format: latex
+```
+
+Use `trace_massless_slashes: [a, b, c, d]` to evaluate the four-dimensional
+Dirac trace of the four ordered null slashes. Across a YAML expression,
+a bare scalar name and `{symbol: name}` refer to the same GiNaC symbol.
+An explicit `--format` overrides the display format in the document.
+
 ## Writing your own example
 
 New examples should be small and runnable. Add the source file under `examples/`, then register it in `examples/meson.build`:

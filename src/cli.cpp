@@ -5,6 +5,8 @@
 
 #include <exception>
 #include <iostream>
+#include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -58,16 +60,44 @@ require_label_pair(const YAML::Node &node, const std::string &context) {
   return {labels[0], labels[1]};
 }
 
-GiNaC::ex parse_expression(const YAML::Node &node);
-
 struct DotOperand {
   bool is_momentum;
   std::string momentum;
   GiNaC::ex vector;
 };
 
-DotOperand parse_dot_operand(const YAML::Node &node,
-                             const std::string &context) {
+class ExpressionParser {
+public:
+  explicit ExpressionParser(const spinach::KinematicContext &context)
+      : context_(context) {}
+  GiNaC::ex parse_expression(const YAML::Node &node);
+
+private:
+  const spinach::KinematicContext &context_;
+  std::map<std::string, GiNaC::symbol> symbols_;
+
+  void require_null_momentum(const std::string &label) const {
+    if (context_.is_massive(label)) {
+      throw std::runtime_error(
+          "massless spinor operation on declared massive momentum: " + label);
+    }
+  }
+
+  GiNaC::ex symbol(const std::string &name) {
+    return symbols_.try_emplace(name, name).first->second;
+  }
+
+  DotOperand parse_dot_operand(const YAML::Node &node,
+                               const std::string &context);
+  GiNaC::ex parse_dot_product(const YAML::Node &node);
+  GiNaC::ex parse_sum(const YAML::Node &node);
+  GiNaC::ex parse_product(const YAML::Node &node);
+  GiNaC::ex parse_power(const YAML::Node &node);
+  GiNaC::ex parse_expression_map(const YAML::Node &node);
+};
+
+DotOperand ExpressionParser::parse_dot_operand(const YAML::Node &node,
+                                               const std::string &context) {
   if (!node) {
     throw std::runtime_error(context + " is missing");
   }
@@ -81,7 +111,7 @@ DotOperand parse_dot_operand(const YAML::Node &node,
                            " must be a momentum label or vector expression");
 }
 
-GiNaC::ex parse_dot_product(const YAML::Node &node) {
+GiNaC::ex ExpressionParser::parse_dot_product(const YAML::Node &node) {
   if (!node || !node.IsSequence() || node.size() != 2) {
     throw std::runtime_error("dot must contain exactly two operands");
   }
@@ -101,7 +131,7 @@ GiNaC::ex parse_dot_product(const YAML::Node &node) {
   return spinach::dot(left.vector, right.vector);
 }
 
-GiNaC::ex parse_sum(const YAML::Node &node) {
+GiNaC::ex ExpressionParser::parse_sum(const YAML::Node &node) {
   if (!node || !node.IsSequence()) {
     throw std::runtime_error("add must be a sequence of expressions");
   }
@@ -113,7 +143,7 @@ GiNaC::ex parse_sum(const YAML::Node &node) {
   return result;
 }
 
-GiNaC::ex parse_product(const YAML::Node &node) {
+GiNaC::ex ExpressionParser::parse_product(const YAML::Node &node) {
   if (!node || !node.IsSequence()) {
     throw std::runtime_error("mul must be a sequence of expressions");
   }
@@ -125,7 +155,7 @@ GiNaC::ex parse_product(const YAML::Node &node) {
   return result;
 }
 
-GiNaC::ex parse_power(const YAML::Node &node) {
+GiNaC::ex ExpressionParser::parse_power(const YAML::Node &node) {
   if (node.IsSequence() && node.size() == 2) {
     return GiNaC::pow(parse_expression(node[0]), parse_expression(node[1]));
   }
@@ -139,7 +169,7 @@ GiNaC::ex parse_power(const YAML::Node &node) {
       "pow must be [base, exponent] or {base: ..., exponent: ...}");
 }
 
-GiNaC::ex parse_expression_map(const YAML::Node &node) {
+GiNaC::ex ExpressionParser::parse_expression_map(const YAML::Node &node) {
   if (node.size() != 1) {
     throw std::runtime_error(
         "expression maps must contain exactly one operator");
@@ -149,14 +179,12 @@ GiNaC::ex parse_expression_map(const YAML::Node &node) {
   const auto op = entry.first.as<std::string>();
   const auto value = entry.second;
 
-  if (op == "spa") {
-    const auto [first, second] = require_label_pair(value, "spa");
-    return spinach::spa(first, second);
-  }
-
-  if (op == "spb") {
-    const auto [first, second] = require_label_pair(value, "spb");
-    return spinach::spb(first, second);
+  if (op == "spa" || op == "spb") {
+    const auto [first, second] = require_label_pair(value, op);
+    require_null_momentum(first);
+    require_null_momentum(second);
+    return op == "spa" ? spinach::spa(first, second)
+                       : spinach::spb(first, second);
   }
 
   if (op == "sij") {
@@ -242,6 +270,42 @@ GiNaC::ex parse_expression_map(const YAML::Node &node) {
         require_label(value["right"], "chain_gamma.right"));
   }
 
+  if (op == "expand_massless_chain") {
+    if (!value.IsMap() || !value["chain"]) {
+      throw std::runtime_error(
+          "expand_massless_chain requires chain and chirality");
+    }
+    const auto side = require_label(value["chirality"], "chirality");
+    if (side != "angle" && side != "square") {
+      throw std::runtime_error("chirality must be angle or square");
+    }
+    const auto expr = parse_expression(value["chain"]);
+    if (const auto chain = spinach::parse_spinor_chain(expr)) {
+      require_null_momentum(chain->left);
+      require_null_momentum(chain->right);
+      for (const auto &segment : chain->segments) {
+        if (segment.kind == spinach::ChainSegmentKind::Slash) {
+          require_null_momentum(segment.label);
+        }
+      }
+    }
+    return spinach::expand_massless_chain(
+        expr, side == "angle" ? spinach::ChainChirality::Angle
+                              : spinach::ChainChirality::Square);
+  }
+
+  if (op == "trace_massless_slashes") {
+    const auto labels = require_labels(value, op);
+    for (const auto &label : labels) {
+      require_null_momentum(label);
+    }
+    return spinach::trace_massless_slashes(labels);
+  }
+
+  if (op == "to_mandelstam") {
+    return spinach::to_mandelstam(parse_expression(value));
+  }
+
   if (op == "add") {
     return parse_sum(value);
   }
@@ -259,7 +323,7 @@ GiNaC::ex parse_expression_map(const YAML::Node &node) {
   }
 
   if (op == "symbol") {
-    return GiNaC::symbol(require_label(value, "symbol"));
+    return symbol(require_label(value, "symbol"));
   }
 
   if (op == "number") {
@@ -272,13 +336,13 @@ GiNaC::ex parse_expression_map(const YAML::Node &node) {
   throw std::runtime_error("unknown expression operator: " + op);
 }
 
-GiNaC::ex parse_expression(const YAML::Node &node) {
+GiNaC::ex ExpressionParser::parse_expression(const YAML::Node &node) {
   if (!node) {
     throw std::runtime_error("missing expression");
   }
 
   if (node.IsScalar()) {
-    return GiNaC::symbol(node.as<std::string>());
+    return symbol(node.as<std::string>());
   }
 
   if (node.IsMap()) {
@@ -303,25 +367,72 @@ std::string format_expression(const GiNaC::ex &expression,
   return "";
 }
 
+spinach::KinematicContext parse_kinematics(const YAML::Node &node) {
+  if (!node.IsMap()) {
+    throw std::runtime_error("kinematics must be a map");
+  }
+  spinach::KinematicContext context;
+  for (const auto &entry : node) {
+    const auto key = require_label(entry.first, "kinematics key");
+    if (key == "momentum_conservation") {
+      if (!entry.second.IsSequence()) {
+        throw std::runtime_error(
+            "momentum_conservation must be a sequence of label sets");
+      }
+      for (const auto &group : entry.second) {
+        const auto labels = require_labels(group, key);
+        const std::set<std::string> unique(labels.begin(), labels.end());
+        if (unique.size() != labels.size() || unique.count("") ||
+            unique.size() < 2) {
+          throw std::runtime_error("each conservation set needs at least two "
+                                   "distinct nonempty labels");
+        }
+        context.assume_momentum_conservation(labels);
+      }
+    } else if (key == "massless" || key == "massive") {
+      for (const auto &label : require_labels(entry.second, key)) {
+        if (label.empty() || (key == "massless" && context.is_massive(label)) ||
+            (key == "massive" && context.is_massless(label))) {
+          throw std::runtime_error("invalid or conflicting mass-shell label: " +
+                                   label);
+        }
+        if (key == "massless") {
+          context.assume_massless(label);
+        } else {
+          context.assume_massive(label);
+        }
+      }
+    } else {
+      throw std::runtime_error("unknown kinematics key: " + key);
+    }
+  }
+  return context;
+}
+
 int eval_yaml_file(const std::string &input_path, bool simplify,
                    const std::string &format) {
   const auto document = YAML::LoadFile(input_path);
   const auto expression_node = document.IsMap() && document["expression"]
                                    ? document["expression"]
                                    : document;
-  auto expression = parse_expression(expression_node);
+  const bool has_context = document.IsMap() && document["kinematics"];
+  const auto context = has_context ? parse_kinematics(document["kinematics"])
+                                   : spinach::KinematicContext{};
+  ExpressionParser parser(context);
+  auto expression = parser.parse_expression(expression_node);
 
   const auto yaml_simplify = document.IsMap() && document["simplify"] &&
                              document["simplify"].as<bool>();
   if (simplify || yaml_simplify) {
-    expression = spinach::simplify_spinor(expression);
+    expression = has_context ? spinach::simplify_spinor(expression, context)
+                             : spinach::simplify_spinor(expression);
   }
 
   const auto yaml_format = document.IsMap() && document["format"]
                                ? document["format"].as<std::string>()
-                               : "";
+                               : "internal";
   const auto output_format =
-      parse_output_format(yaml_format.empty() ? format : yaml_format);
+      parse_output_format(format.empty() ? yaml_format : format);
 
   std::cout << format_expression(expression, output_format) << '\n';
   return 0;
@@ -334,7 +445,7 @@ int main(int argc, char **argv) {
   app.set_version_flag("--version", SPINACH_VERSION);
 
   std::string input_path;
-  std::string format = "internal";
+  std::string format;
   bool simplify = false;
 
   auto *eval = app.add_subcommand("eval", "Evaluate a YAML expression file");

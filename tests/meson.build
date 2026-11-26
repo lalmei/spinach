@@ -56,6 +56,8 @@ test('kinematics', test_kinematics)
 test('tensor', test_tensor)
 
 if build_cli
+  test('cli_algebra', find_program('python3'),
+       args: [files('test_cli.py'), spinach_cli, files('../examples/four_point.yaml')])
   test('cli_yaml', spinach_cli, args: ['eval', files('cli_simplify.yaml')])
   test('cli_yaml_latex', spinach_cli, args: ['eval', '--format', 'latex', files('cli_simplify.yaml')])
   test('cli_basic_example', spinach_cli, args: ['eval', files('../examples/basic.yaml')])

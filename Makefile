@@ -29,6 +29,7 @@ example: build
 	"$(BUILD_DIR)/examples/amplitude_basis"
 
 cli-example: build
+	"$(BUILD_DIR)/spinach" eval examples/four_point.yaml
 	"$(BUILD_DIR)/spinach" eval examples/basic.yaml
 	"$(BUILD_DIR)/spinach" eval --format latex examples/basic.yaml
 	"$(BUILD_DIR)/spinach" eval examples/rational_basis.yaml
