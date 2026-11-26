@@ -2,8 +2,11 @@
 
 #include <spinach/massive.hpp>
 #include <spinach/simplify.hpp>
+#include <spinach/spinor.hpp>
 #include <spinach/tensor.hpp>
 
+#include <algorithm>
+#include <map>
 #include <utility>
 
 namespace spinach {
@@ -85,6 +88,56 @@ GiNaC::ex apply_context_assumptions(const GiNaC::ex &expr,
   return expr;
 }
 
+GiNaC::ex reduce_conserved_mandelstams(const GiNaC::ex &expr,
+                                       const KinematicContext &context) {
+  using LabelPair = std::pair<std::string, std::string>;
+  std::map<LabelPair, GiNaC::ex> invariants;
+  GiNaC::lst equations;
+  const auto &massless = context.massless_labels();
+  for (const auto &set : context.momentum_conservation_sets()) {
+    const std::set<std::string> labels(set.begin(), set.end());
+    if (labels.size() < 2 || labels.size() != set.size() || labels.count("") ||
+        !std::includes(massless.begin(), massless.end(), labels.begin(),
+                       labels.end())) {
+      continue;
+    }
+
+    // Contract sum_j p_j = 0 with every known massless p_i, including
+    // spectators. Each variable has at least one endpoint in the conserved set.
+    for (const auto &i : massless) {
+      if (i.empty()) {
+        continue;
+      }
+      GiNaC::ex row = 0;
+      for (const auto &j : labels) {
+        if (i == j) {
+          continue; // s_ii = 0
+        }
+        const auto pair = std::minmax(i, j);
+        const auto invariant = sij(pair.first, pair.second);
+        invariants.emplace(pair, invariant);
+        row += invariant;
+      }
+      equations.append(row == 0);
+    }
+  }
+
+  // Solve overlapping declarations together. Lexicographic label-pair
+  // ordering selects the same independent invariants in every expression.
+  GiNaC::lst variables;
+  bool touches_expression = false;
+  for (const auto &[pair, variable] : invariants) {
+    variables.append(variable);
+    touches_expression = touches_expression || expr.has(variable);
+  }
+  if (!touches_expression) {
+    return expr;
+  }
+
+  const auto substitutions = GiNaC::lsolve(equations, variables);
+  return expr.subs(substitutions, GiNaC::subs_options::no_pattern);
+}
+
 } // namespace
 
 KinematicContext &KinematicContext::assume_massless(const std::string &label) {
@@ -130,7 +183,7 @@ GiNaC::ex simplify_spinor(const GiNaC::ex &expr,
                           const KinematicContext &context) {
   const auto baseline = simplify_spinor(expr);
   const auto contextual = apply_context_assumptions(baseline, context);
-  return simplify_spinor(contextual);
+  return simplify_spinor(reduce_conserved_mandelstams(contextual, context));
 }
 
 } // namespace spinach

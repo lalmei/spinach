@@ -11,21 +11,11 @@
 #include <map>
 #include <optional>
 #include <set>
-#include <sstream>
 #include <utility>
 #include <vector>
 
 namespace spinach {
 namespace {
-
-using LabelPair = std::pair<std::string, std::string>;
-
-LabelPair ordered_pair(std::string first, std::string second) {
-  if (second < first) {
-    std::swap(first, second);
-  }
-  return {std::move(first), std::move(second)};
-}
 
 GiNaC::ex bracket_symbol(SpinorSymbolKind kind, const std::string &first,
                          const std::string &second) {
@@ -542,6 +532,10 @@ GiNaC::ex apply_schouten_identities(const GiNaC::ex &expr) {
   }
 
   const auto reduce_kind = [&](SpinorSymbolKind kind, const GiNaC::ex &input) {
+    if (!GiNaC::is_a<GiNaC::add>(input)) {
+      return input;
+    }
+
     std::map<std::array<std::string, 4>, std::array<GiNaC::ex, 3>> groups;
     GiNaC::ex remainder = 0;
 
@@ -590,12 +584,6 @@ GiNaC::ex apply_schouten_identities(const GiNaC::ex &expr) {
 
   const auto after_angle = reduce_kind(SpinorSymbolKind::Angle, expr);
   return reduce_kind(SpinorSymbolKind::Square, after_angle);
-}
-
-GiNaC::ex apply_momentum_conservation(const GiNaC::ex &expr);
-
-GiNaC::ex finalize_sum(const GiNaC::ex &expr) {
-  return apply_momentum_conservation(apply_schouten_identities(expr));
 }
 
 GiNaC::ex simplify_leaf(const GiNaC::ex &expr) {
@@ -649,210 +637,6 @@ GiNaC::ex simplify_leaf(const GiNaC::ex &expr) {
   return -make_spinor_symbol(symbol.kind, symbol.second, symbol.first);
 }
 
-void collect_spinor_labels(const GiNaC::ex &expr,
-                           std::set<std::string> &labels) {
-  if (const auto chain = parse_spinor_chain(expr)) {
-    if (!chain->left.empty()) {
-      labels.insert(chain->left);
-    }
-    if (!chain->right.empty()) {
-      labels.insert(chain->right);
-    }
-    for (const auto &segment : chain->segments) {
-      if (!segment.label.empty()) {
-        labels.insert(segment.label);
-      }
-    }
-    return;
-  }
-
-  if (const auto parsed = parse_spinor_symbol(expr)) {
-    switch (parsed->kind) {
-    case SpinorSymbolKind::Angle:
-    case SpinorSymbolKind::Square:
-    case SpinorSymbolKind::Mandelstam:
-      break;
-    case SpinorSymbolKind::Chain:
-    case SpinorSymbolKind::MassiveAngle:
-    case SpinorSymbolKind::MassiveSquare:
-    case SpinorSymbolKind::Mass:
-    case SpinorSymbolKind::LittleGroupEpsilon:
-    case SpinorSymbolKind::MassiveVector:
-    case SpinorSymbolKind::LorentzDot:
-    case SpinorSymbolKind::Metric:
-      return;
-    }
-    if (!parsed->first.empty()) {
-      labels.insert(parsed->first);
-    }
-    if (!parsed->second.empty()) {
-      labels.insert(parsed->second);
-    }
-  }
-
-  for (std::size_t i = 0; i < expr.nops(); ++i) {
-    collect_spinor_labels(expr.op(i), labels);
-  }
-}
-
-bool extract_linear_mandelstam_term(
-    const GiNaC::ex &term, const std::map<LabelPair, std::size_t> &index,
-    GiNaC::ex &coefficient, std::size_t &variable) {
-  coefficient = 1;
-  bool found = false;
-
-  const auto visit_factor = [&](const GiNaC::ex &factor) {
-    if (const auto parsed = parse_spinor_symbol(factor);
-        parsed && parsed->kind == SpinorSymbolKind::Mandelstam) {
-      if (found) {
-        return false;
-      }
-      const auto it = index.find(ordered_pair(parsed->first, parsed->second));
-      if (it == index.end()) {
-        return false;
-      }
-      variable = it->second;
-      found = true;
-      return true;
-    }
-
-    coefficient *= factor;
-    return true;
-  };
-
-  if (GiNaC::is_a<GiNaC::mul>(term)) {
-    for (std::size_t i = 0; i < term.nops(); ++i) {
-      if (!visit_factor(term.op(i))) {
-        return false;
-      }
-    }
-  } else if (!visit_factor(term)) {
-    return false;
-  }
-
-  return found && coefficient.info(GiNaC::info_flags::numeric);
-}
-
-std::vector<std::vector<GiNaC::ex>>
-momentum_rows(const std::vector<std::string> &labels,
-              const std::vector<LabelPair> &variables) {
-  std::vector<std::vector<GiNaC::ex>> rows(
-      labels.size(), std::vector<GiNaC::ex>(variables.size(), 0));
-
-  for (std::size_t row = 0; row < labels.size(); ++row) {
-    for (std::size_t col = 0; col < variables.size(); ++col) {
-      if (variables[col].first == labels[row] ||
-          variables[col].second == labels[row]) {
-        rows[row][col] = 1;
-      }
-    }
-  }
-
-  std::size_t rank = 0;
-  for (std::size_t lead = 0; lead < variables.size() && rank < rows.size();
-       ++lead) {
-    auto pivot = rank;
-    while (pivot < rows.size() && rows[pivot][lead].is_zero()) {
-      ++pivot;
-    }
-    if (pivot == rows.size()) {
-      continue;
-    }
-
-    if (pivot != rank) {
-      std::swap(rows[pivot], rows[rank]);
-    }
-
-    const auto pivot_value = rows[rank][lead];
-    for (auto &entry : rows[rank]) {
-      entry = (entry / pivot_value).normal();
-    }
-
-    for (std::size_t row = 0; row < rows.size(); ++row) {
-      if (row == rank || rows[row][lead].is_zero()) {
-        continue;
-      }
-      const auto scale = rows[row][lead];
-      for (std::size_t col = lead; col < variables.size(); ++col) {
-        rows[row][col] = (rows[row][col] - scale * rows[rank][col]).normal();
-      }
-    }
-
-    ++rank;
-  }
-
-  rows.resize(rank);
-  return rows;
-}
-
-GiNaC::ex apply_momentum_conservation(const GiNaC::ex &expr) {
-  std::set<std::string> label_set;
-  collect_spinor_labels(expr, label_set);
-  if (label_set.size() < 3) {
-    return expr;
-  }
-
-  const std::vector<std::string> labels(label_set.begin(), label_set.end());
-  std::vector<LabelPair> variables;
-  variables.reserve(labels.size() * (labels.size() - 1) / 2);
-  for (std::size_t i = 0; i < labels.size(); ++i) {
-    for (std::size_t j = i + 1; j < labels.size(); ++j) {
-      variables.emplace_back(labels[i], labels[j]);
-    }
-  }
-
-  std::map<LabelPair, std::size_t> index;
-  for (std::size_t i = 0; i < variables.size(); ++i) {
-    index.emplace(variables[i], i);
-  }
-
-  std::vector<GiNaC::ex> coefficients(variables.size(), 0);
-  GiNaC::ex remainder = 0;
-  const auto add_term = [&](const GiNaC::ex &term) {
-    GiNaC::ex coefficient;
-    std::size_t variable = 0;
-    if (extract_linear_mandelstam_term(term, index, coefficient, variable)) {
-      coefficients[variable] += coefficient;
-    } else {
-      remainder += term;
-    }
-  };
-
-  if (GiNaC::is_a<GiNaC::add>(expr)) {
-    for (std::size_t i = 0; i < expr.nops(); ++i) {
-      add_term(expr.op(i));
-    }
-  } else {
-    add_term(expr);
-  }
-
-  for (const auto &row : momentum_rows(labels, variables)) {
-    auto pivot = row.size();
-    for (std::size_t col = 0; col < row.size(); ++col) {
-      if (!row[col].is_zero()) {
-        pivot = col;
-        break;
-      }
-    }
-    if (pivot == row.size() || coefficients[pivot].is_zero()) {
-      continue;
-    }
-
-    const auto scale = coefficients[pivot];
-    for (std::size_t col = pivot; col < coefficients.size(); ++col) {
-      coefficients[col] = (coefficients[col] - scale * row[col]).normal();
-    }
-  }
-
-  GiNaC::ex result = remainder;
-  for (std::size_t i = 0; i < variables.size(); ++i) {
-    if (!coefficients[i].is_zero()) {
-      result += coefficients[i] * sij(variables[i].first, variables[i].second);
-    }
-  }
-  return result.expand();
-}
-
 GiNaC::ex rebuild_container(const GiNaC::ex &expr) {
   GiNaC::exvector simplified;
   simplified.reserve(expr.nops());
@@ -878,7 +662,7 @@ GiNaC::ex rebuild_container(const GiNaC::ex &expr) {
   }
 
   if (!changed && GiNaC::is_a<GiNaC::add>(expr)) {
-    return finalize_sum(expr);
+    return apply_schouten_identities(expr);
   }
 
   if (!changed) {
@@ -890,7 +674,7 @@ GiNaC::ex rebuild_container(const GiNaC::ex &expr) {
     for (const auto &term : simplified) {
       result += term;
     }
-    return finalize_sum(result.expand());
+    return apply_schouten_identities(result.expand());
   }
 
   if (GiNaC::is_a<GiNaC::power>(expr) && simplified.size() == 2) {
@@ -903,8 +687,6 @@ GiNaC::ex rebuild_container(const GiNaC::ex &expr) {
 } // namespace
 
 GiNaC::ex simplify_spinor(const GiNaC::ex &expr) {
-  // Future layers: massive spinors, dimensional-regularization models, and
-  // richer spinor-chain gamma-matrix structure.
   if (expr.nops() == 0) {
     return simplify_leaf(expr);
   }

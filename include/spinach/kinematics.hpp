@@ -31,11 +31,13 @@ public:
 
   /// @brief Record labels participating in one momentum-conservation relation.
   ///
-  /// This first context layer stores the declaration for later assumption-aware
-  /// passes. It does not change the current default Mandelstam elimination.
+  /// The momenta are all outgoing and sum to zero. The contextual Mandelstam
+  /// rule uses sets of at least two distinct, nonempty labels whose members
+  /// are all explicitly massless. It projects each eligible sum onto every
+  /// declared massless momentum, including spectators. Other declarations
+  /// are stored unchanged.
   ///
-  /// @param labels Momentum labels whose signed sum is treated as constrained
-  /// by a future context-aware pass.
+  /// @param labels Momentum labels in the all-outgoing sum.
   /// @return This context, for fluent construction.
   KinematicContext &
   assume_momentum_conservation(const std::vector<std::string> &labels);

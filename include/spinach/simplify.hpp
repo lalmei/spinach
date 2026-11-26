@@ -11,9 +11,9 @@ class KinematicContext;
 
 /// @brief Apply Spinach simplification rules to a GiNaC expression.
 ///
-/// Runs a fixed sequence of rewrite rules (antisymmetry, Schouten identities,
-/// Mandelstam canonicalization, chain sign conventions, and related algebra)
-/// until no further reduction is possible.
+/// Applies bracket antisymmetry, Schouten identities, Mandelstam symmetry,
+/// chain sign conventions, and local tensor rules through sums, products,
+/// and powers. Momentum-conservation relations require an explicit context.
 ///
 /// The result is suitable for equality checks with @c GiNaC::ex::is_equal after
 /// both sides have been simplified.
@@ -25,10 +25,11 @@ GiNaC::ex simplify_spinor(const GiNaC::ex &expr);
 /// @brief Apply Spinach simplification with explicit kinematic assumptions.
 ///
 /// Runs the default simplifier first, then applies conservative rules that
-/// require user-declared assumptions from @p context. Currently this adds
-/// mass-shell reductions for Lorentz dot products:
-/// @c dot(p,p)->0 for massless @c p and @c dot(p,p)->mass(p)^2 for massive
-/// @c p.
+/// require user-declared assumptions from @p context. Mass-shell declarations
+/// reduce diagonal Lorentz dot products. Each declared all-outgoing conserved
+/// set supplies the relations \f$\sum_{j\in S}s_{ij}=0\f$ when all its labels
+/// are explicitly massless. The projection label \f$i\f$ runs over every
+/// declared massless momentum. Invariants use a common lexicographic basis.
 ///
 /// @param expr Input expression containing Spinach objects.
 /// @param context Explicit kinematic assumptions.

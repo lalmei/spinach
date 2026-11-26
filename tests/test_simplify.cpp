@@ -25,6 +25,10 @@ int main() {
   require_equal(simplify_spinor(sij("2", "1")), sij("1", "2"));
   require_equal(simplify_spinor(sij("2", "2")), 0);
 
+  // Labels appearing in a sum need not form a conserved event.
+  const auto partial_row = sij("1", "2") + sij("1", "3");
+  require_equal(simplify_spinor(partial_row), partial_row);
+
   require_equal(simplify_spinor(spa("1", "1") * spb("2", "3")), 0);
   require_equal(simplify_spinor(spa("2", "1") * spb("3", "1")),
                 spa("1", "2") * spb("1", "3"));
@@ -49,6 +53,9 @@ int main() {
                               spa("1", "3") * spa("4", "2") +
                               spa("1", "4") * spa("2", "3");
   require_equal(simplify_spinor(angle_schouten), 0);
+  require_equal(simplify_spinor(angle_schouten + 7), 7);
+  const auto spectator = 3 * sij("1", "2") / spb("4", "5");
+  require_equal(simplify_spinor(angle_schouten + spectator), spectator);
 
   const auto square_schouten = spb("1", "2") * spb("3", "4") +
                                spb("1", "3") * spb("4", "2") +
