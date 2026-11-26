@@ -68,22 +68,27 @@ std::optional<SpinorChain> parse_spinor_chain(const GiNaC::ex& expr);
 
 Construct symbolic spinor chains with structured slash and gamma insertions between endpoint labels. `spinor_chain({"i", ..., "j"})` remains sugar for a chain whose middle labels are slash insertions.
 
-The simplifier canonicalizes chains deterministically:
+For an endpoint-only chain, reversing the endpoints flips the sign and identical endpoints give zero. Chains containing slashes or gamma matrices preserve the supplied orientation and insertion order. Legacy pipe-encoded chains still parse.
 
 ```cpp
-auto chain = chain_slash("1", "P", "2");
-auto expr = chain * spa("2", "1");
-auto reduced = simplify_spinor(expr);  // -chain * spa("1", "2")
+GiNaC::ex expand_massless_chain(const GiNaC::ex& expr, ChainChirality left);
+GiNaC::ex trace_massless_slashes(const std::vector<std::string>& momenta);
 ```
 
-Sign conventions:
+Pass a single chain to `expand_massless_chain` with `ChainChirality::Angle` or `ChainChirality::Square`. This asserts that the endpoints and each slash are individual null momenta in four dimensions. The result alternates brackets in input order and vanishes for identical adjacent labels. Gamma insertions, empty labels, and expressions other than a single chain raise `std::invalid_argument`.
 
-- `chain(j|...|i) -> -chain(i|...|j)` when `j` sorts after `i` lexicographically
-- contiguous gamma insertions anticommute: `γ^ν γ^μ -> -γ^μ γ^ν` when `μ` sorts before `ν`
+```cpp
+auto input = spinor_chain({"i", "p", "q", "j"});
+auto expanded = expand_massless_chain(input, ChainChirality::Square);
+// spb("i", "p") * spa("p", "q") * spb("q", "j")
+```
 
-Legacy pipe-encoded chains such as `spinor_chain({"1", "P", "2"})` and old interned names still parse and simplify to the new structured encoding.
+`trace_massless_slashes` takes ordered null momenta and returns the full four-dimensional Dirac trace. An odd number of slashes gives zero. An even number gives the sum of the angle-start and square-start cycles. An empty list gives the trace of the identity, four. An empty momentum label raises `std::invalid_argument`.
 
-Contractions, traces, and chain-to-bracket expansion are future features.
+```cpp
+auto trace = trace_massless_slashes({"1", "2"});
+to_mandelstam(trace)  // 2 * sij("1", "2")
+```
 
 ## Massive spinor and vector objects
 
@@ -156,7 +161,7 @@ simplify_spinor(metric("mu", "nu") * epsv("p", "I", "J", "nu")) ==
     epsv("p", "I", "J", "mu")
 ```
 
-Metric contraction only fires when the matched index appears once outside the metric and the replacement index is otherwise free. Diagonal metrics, vector-vector contractions, normalization identities, `epsv` dot `epsv` reductions, and polarization sums are still future work.
+Metric contraction requires one explicit vector carrying the contracted index and a free replacement index. A conflicting index on a gamma insertion or inside a power keeps the product symbolic. Diagonal metric traces, general vector-vector contractions, and polarization sums remain open.
 
 Parser helpers are available for tooling:
 
@@ -204,7 +209,7 @@ Currently implemented context-dependent rules:
 - `dot(p,p) -> 0` when `p` is declared massless
 - `dot(p,p) -> mass(p)^2` when `p` is declared massive
 
-Momentum-conservation declarations are stored but are not yet consumed by a context-aware elimination pass.
+For each declared all-outgoing set whose members are all explicitly massless, `simplify_spinor(expr, context)` also applies the relations obtained by dotting the conserved sum with each explicitly massless momentum in the context, including spectators. A four-point declaration gives `s12 = s34` even if the input contains only `s12`. [Momentum-conservation example](simplification.md#momentum-conservation)
 
 ## Representation note
 

@@ -61,7 +61,7 @@ The massless relation
 s_ij = <i j>[j i]
 ```
 
-is available through `to_mandelstam(expr)`, which rewrites products containing `spa(i,j) * spb(j,i)` pairs (in any factor order) to `sij(i,j)`. Multiple pairs in a single product are all converted, and non-bracket factors are preserved as coefficients. Call `simplify_spinor` afterward for canonical Mandelstam ordering. Bracket antisymmetry alone does not perform this rewrite.
+is available through `to_mandelstam(expr)`. It pairs oppositely ordered angle and square brackets on the same side of a fraction. Each pair contributes one power of the canonical invariant. Extra brackets and coefficients keep their multiplicities.
 
 ```cpp
 to_mandelstam(spa("1", "2") * spb("2", "1"))  // sij("1", "2")
@@ -78,9 +78,9 @@ to_mandelstam(spa("1", "2") * spb("2", "1") + spa("1", "3") * spb("3", "1"))
 Spinor chains represent contracted structures such as:
 
 ```text
-<i|p|j>
-<i|γ^μ|j>
-<i|γ^μ p̸ γ^ν|j>
+⟨i|p̸|j]
+[i|p̸|j⟩
+⟨i|γ^μ p̸ γ^ν|j]
 ```
 
 Structured chains are built with explicit segment types:
@@ -92,7 +92,16 @@ chain_gamma("i", {"mu", "nu"}, "j");          // gamma insertions
 spinor_chain({"i", "P", "j"});                // sugar for slash-only chains
 ```
 
-The simplifier canonicalizes endpoint order and contiguous gamma insertions. Endpoint reversal flips the sign; adjacent gamma matrices anticommute within each contiguous run. Contractions, traces, and chain-to-bracket expansion are not implemented yet.
+An endpoint-only chain is antisymmetric. Once a chain has an insertion, the simplifier preserves its orientation and the order of all slashes and gamma matrices. A gamma exchange would in general introduce a metric term through the Clifford algebra.
+
+To expand a slash chain, supply its left chirality and treat every label as a single four-dimensional massless momentum. Each insertion changes the bracket type.
+
+```cpp
+expand_massless_chain(chain_slash("i", "p", "j"), ChainChirality::Angle)
+// spa("i", "p") * spb("p", "j")
+```
+
+The corresponding Dirac trace sums the two possible chiral cycles for even numbers of slashes. [Chain API](reference/spinor-api.md#spinor-chains)
 
 ## Massive building blocks
 
@@ -141,7 +150,7 @@ simplify_spinor(metric("mu", "nu") * epsv("p", "I", "J", "nu"))
 // epsv("p", "I", "J", "mu")
 ```
 
-This rule is intentionally narrow. It does not fire for diagonal metrics such as `metric("mu", "mu")`, and it leaves ambiguous products symbolic when another explicit tensor factor already uses the replacement index.
+The metric and vector must be factors of the same product. A repeated index elsewhere, including on a gamma insertion or inside a power, can make the contraction ambiguous. Those products and diagonal metrics stay symbolic.
 
 The one implemented vector identity is exact massive-vector transversality:
 
@@ -163,13 +172,17 @@ simplify_spinor(dot("p", "p"), context)  // 0
 simplify_spinor(dot("q", "q"), context)  // mass("q")^2
 ```
 
-Momentum-conservation declarations can also be recorded:
+For massless scattering, declare the complete set of all-outgoing momenta whose sum is zero. In this four-leg example, conservation gives `s12 = s34`.
 
 ```cpp
-context.assume_momentum_conservation({"p", "q", "r"});
+KinematicContext event;
+for (auto leg : {"1", "2", "3", "4"}) event.assume_massless(leg);
+event.assume_momentum_conservation({"1", "2", "3", "4"});
+
+simplify_spinor(sij("1", "2") - sij("3", "4"), event)  // 0
 ```
 
-This first context layer stores momentum-conservation information for future assumption-aware passes. It does not change the current default Mandelstam elimination behavior yet.
+The context-free overload keeps the two invariants independent. The context-aware overload also leaves the relation unused if a member has unknown mass or is massive.
 
 ## Canonical ordering
 
@@ -183,6 +196,4 @@ This is simple and deterministic, but it is not a physics-aware particle orderin
 
 ## Scope of simplification
 
-Spinach applies local bracket rules, Schouten reductions on four-label bilinears, and linear Mandelstam elimination in sums when enough labels are present. It also applies local canonicalization for massive brackets, little-group epsilon tensors, massive-vector little-group index order, Lorentz dot products, metric tensors, and unique metric contractions into explicit `epsv` indices. Context-dependent mass-shell reductions require an explicit `KinematicContext`. Spinach still does not know about reference spinors, polarization bases, or generated phase-space points.
-
-That distinction is deliberate: the current simplifier should stay reliable without global assumptions, while future assumption-aware layers can build on top of it.
+The default simplifier handles bracket symmetry, Schouten identities, and local tensor and chain rules. Use a kinematic context for diagonal mass-shell reductions and conserved Mandelstam relations. Bracket-pair conversion, massless chain expansion, and slash traces each have a dedicated function. [Simplification reference](reference/simplification.md)

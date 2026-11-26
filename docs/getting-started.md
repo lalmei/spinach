@@ -32,7 +32,7 @@ ninja -C build
 meson test -C build
 ```
 
-The build creates a `spinach` library, two test executables, and the example programs. Public headers live under `include/spinach/`, so downstream code should include the umbrella header:
+The build creates the `spinach` library, test executables, and example programs. Public headers live under `include/spinach/`, so downstream code should include the umbrella header:
 
 ```cpp
 #include <spinach/spinach.hpp>

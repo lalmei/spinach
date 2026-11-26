@@ -62,7 +62,13 @@ The tests are intentionally assert-based and small. They cover:
 - recursive simplification in sums and products
 - powers and reciprocal factors
 - Schouten identity reduction for angle and square bracket bilinears
-- Mandelstam elimination in sums
+- explicit mass-shell and massless momentum-conservation assumptions
+- chirality and orientation of massless slash chains and traces
+- unique metric contraction and free-index conflicts
 - idempotence
 
-As the algebra grows, tests should stay close to the rule being introduced. Larger amplitude-inspired fixtures are useful, but they should not be the only coverage for a rule.
+The `amplitudes` test in `tests/test_amplitudes.cpp` evaluates two rational massless four-point scattering events. It computes brackets from spinor determinants and invariants independently as twice the Lorentz dot product. The angle and square forms of the stripped four-gluon tree amplitude both give `1/90` at the first point and `1/20` at the second. It also checks a mixed ratio before and after bracket-to-Mandelstam conversion.
+
+```sh
+meson test -C build amplitudes --print-errorlogs
+```

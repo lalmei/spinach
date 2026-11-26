@@ -1,33 +1,26 @@
 # Roadmap
 
-Spinach should grow by adding narrow, testable algebra layers instead of trying to become a full spinor-helicity system in one step.
+## Implemented and tested
 
-## Near term
+- Rational bracket expressions support `to_mandelstam` in sums, products, and powers. Matching integer multiplicities convert on either side of a fraction.
+- Two exact rational massless four-point scattering fixtures check a four-gluon tree amplitude, Lorentz invariants, and a mixed bracket ratio. The fixtures live in `tests/test_amplitudes.cpp`.
+- Explicit kinematic contexts supply diagonal mass-shell rules and Mandelstam relations for declared all-outgoing sets of massless momenta.
+- Ordered chains support alternating-bracket expansion for massless slash insertions and four-dimensional Dirac traces of massless slashes.
+- Lorentz dot products and metrics support exact massive-vector transversality and unique metric contractions into an explicit polarization-vector index.
 
-- Add more amplitude-inspired rational expression fixtures
-- ~~Extend `to_mandelstam` to sums of bracket products and mixed-term amplitude patterns~~
-- ~~Add conservative Lorentz `dot` and `metric` objects with exact `epsv` transversality~~
-- ~~Add an opt-in kinematic context for explicit mass-shell assumptions~~
-- ~~Add unique Lorentz metric contractions into explicit `epsv` indices~~
+## Open algebra work
 
-## Algebra
-
-- Context-aware momentum-conservation elimination
-- Chain contractions and trace conversion
-- Chain-to-spinor expansion
-- Broader massive spinor identities, vector contractions beyond unique metric-`epsv` index replacement, and polarization sums
+- General chain contractions and traces with free gamma indices or massive insertions
+- Additional massive spinor identities, vector normalization, and polarization sums
 - Derivatives with respect to spinor variables
+- Dimensional regularization, including dimension-dependent tensor identities
 
-## Kinematics
+## Open kinematics work
 
-- Numeric phase-space fixtures for regression tests
-- Rational kinematic points for exact checks
-- Massive spinor-helicity contexts and on-shell assumptions
-- Optional finite-field evaluation hooks
+- Momentum-conservation reduction involving massive legs and configurable particle ordering
+- A public phase-space evaluation interface and optional finite-field evaluation
 
-## Compatibility
+## Open compatibility work
 
-- Better expression import/export
-- Stable text format for reconstructed rational terms
-- Dimensional-regularization compatibility where appropriate
-- Clear conventions for interop with SpinorHelicity4D-style notation and Antares-style stored terms
+- Expression import/export and a stable text format for reconstructed rational terms
+- Conventions and round-trip tests for SpinorHelicity4D-style notation and Antares-style stored terms

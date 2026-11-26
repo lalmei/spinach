@@ -2,9 +2,7 @@
 
 Spinach is a GiNaC-based symbolic algebra library for spinor-helicity calculations in C++.
 
-The current library is a foundation, not a complete replacement for FORM/spinney, S@M, SpinorHelicity4D, or Antares. It focuses on a small set of symbolic building blocks, a working Meson build, tests, examples, and a reproducible development container.
-
-The intent is to grow toward practical symbolic manipulation of helicity amplitudes while keeping the core representation small, inspectable, and easy to test. Spinach starts with the algebraic objects that occur constantly in compact amplitude formulae: angle brackets, square brackets, Mandelstam invariants, and spinor chains.
+The library represents helicity amplitudes as GiNaC expressions. You can combine symbolic spinor products and chains with GiNaC arithmetic, substitution, and printing.
 
 ## What works today
 
@@ -17,27 +15,17 @@ The intent is to grow toward practical symbolic manipulation of helicity amplitu
 - Recursive simplification through sums, products, and powers
 - Canonical bracket ordering
 - Schouten identity reduction for angle and square bracket bilinears
-- Mandelstam elimination in sums from linear momentum-conservation relations
-- Structured spinor chains with slash and gamma insertions, endpoint canonicalization, and gamma sorting
+- Bracket-to-Mandelstam conversion for integer powers in rational expressions
+- Mandelstam elimination under explicit all-outgoing, massless momentum-conservation assumptions
+- Ordered spinor chains, massless slash expansion with either starting chirality, and four-dimensional Dirac traces of massless slashes
 - Exact transversality for `dot(p, epsv(p, I, J, mu))`
 - Unique metric contractions into explicit `epsv` Lorentz indices
 - Context-dependent mass-shell reductions for `dot(p, p)`
 - LaTeX-like display formatting for Spinach expressions
 
-## Project goals
+## Scope
 
-Spinach should be useful as a C++ symbolic layer for amplitude work where expressions are naturally written in spinor-helicity notation. The first design constraint is that the objects remain normal GiNaC expressions, so users can combine Spinach with GiNaC expansion, collection, substitution, and printing workflows.
-
-The short-term goal is a reliable algebraic core with regression tests. The longer-term goal is a layered system for assumption-aware momentum contexts, chain manipulation, trace conversion, and numerical cross-checking.
-
-## Current boundaries
-
-- Spinor chains lack contractions, traces, and chain-to-bracket expansion
-- Mandelstam elimination is algebraic only; context-declared momentum-conservation sets are not consumed yet
-- Massive vector algebra is narrow; general vector contractions beyond unique metric-`epsv` index replacement, normalization, and polarization sums are not implemented
-- There is no numerical kinematics engine
-- Display formatting is intentionally small and does not try to be a full GiNaC LaTeX printer
-- Labels are ordered lexicographically, so `"10"` sorts before `"2"`
+The test suite checks bracket and invariant forms against exact rational four-point momenta. General gamma-matrix contractions, massive polarization sums, and a public numerical kinematics engine remain open. Labels follow lexicographic ordering, so `"10"` sorts before `"2"`. [Roadmap](development/roadmap.md)
 
 ## Minimal example
 
@@ -51,7 +39,7 @@ int main() {
   using namespace spinach;
 
   auto expr = spa("1", "2") * spb("2", "1");
-  auto reduced = simplify_spinor(expr);
+  auto reduced = to_mandelstam(expr);  // sij("1", "2")
 
   std::cout << format_latex(reduced) << '\n';
 }

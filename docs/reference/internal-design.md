@@ -57,7 +57,7 @@ Expressions that are not Spinach symbols are left alone.
 
 `KinematicContext` is plain public state for assumptions that should not be global rewrite rules. The context-aware `simplify_spinor(expr, context)` overload lives outside the default simplifier path: it runs the default simplifier, applies explicit context assumptions, and then runs the default simplifier again for ordinary GiNaC cleanup.
 
-The first implemented context rules are mass-shell reductions for `dot(p,p)`. Momentum-conservation label sets are recorded on the context but are not yet consumed by the existing Mandelstam elimination pass.
+`src/kinematics.cpp` reduces diagonal `dot(p,p)` terms according to the declared mass shell. For each all-outgoing set of explicitly massless labels, it contracts the declared sum with every explicitly massless momentum in the context, collects the resulting linear equations, and solves the eligible sets together with `GiNaC::lsolve`. Sorting the pair variables lexicographically gives a common basis across calls. Substitution works on both sides of a rational expression.
 
 ## Simplifier shape
 
@@ -65,13 +65,13 @@ The simplifier has three layers:
 
 - leaf simplification for one Spinach symbol
 - recursive rebuilding for GiNaC containers
-- sum-level reduction for Schouten identities and linear Mandelstam elimination
+- sum-level reduction for angle and square Schouten identities
 
-Leaf simplification handles local bracket, invariant, chain, massive-object, and tensor-object canonicalization rules. Chain simplification runs through `canonicalize_spinor_chain` before bracket rules on other symbol kinds. Recursive rebuilding walks supported GiNaC expression types, simplifies operands, and rebuilds the expression so GiNaC can perform ordinary algebraic cleanup. Sum-level reduction runs after an add has been rebuilt and applies the global Schouten and Mandelstam rules. Context-dependent rules are kept in the context-aware overload rather than folded into the default leaf pass.
+Leaf simplification handles local bracket, invariant, chain, massive-object, and tensor-object canonicalization rules. Chain simplification runs through `canonicalize_spinor_chain` before bracket rules on other symbol kinds. Recursive rebuilding walks supported GiNaC expression types, simplifies operands, and rebuilds the expression so GiNaC can perform ordinary algebraic cleanup. Sum-level Schouten reduction follows rebuilding. If the angle pass leaves a single term, its factors stay together. Momentum-conservation substitutions run in the context-aware overload.
 
 ## Chain representation
 
-Chains use interned symbols with structured payloads rather than opaque pipe strings. The encoding keeps GiNaC workflows unchanged while allowing slash and gamma insertions to be parsed, canonicalized, and formatted independently.
+Chains use interned symbols with structured payloads rather than opaque pipe strings. The simplifier canonicalizes endpoints on empty chains and preserves the order of inserted chains. The explicit massless chain expansion walks the labels in order and alternates bracket types. For an even slash trace, the same construction closes the cycle at its first label and sums both chiralities.
 
 ## Why not custom GiNaC classes yet?
 

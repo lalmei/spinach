@@ -2,7 +2,7 @@
 
 Spinach is a GiNaC-based symbolic algebra library for spinor-helicity calculations in C++.
 
-The project is currently a small foundation: it provides symbolic angle brackets, square brackets, Mandelstam invariants, a first-pass recursive simplifier, tests, examples, and a development container. It is not yet a complete replacement for FORM/spinney, S@M, or SpinorHelicity4D.
+Spinach manipulates brackets, Mandelstam invariants, ordered spinor chains, and massive polarization vectors as GiNaC expressions. You can supply mass-shell and momentum-conservation assumptions for a particular scattering process.
 
 ## Dependencies
 
@@ -75,13 +75,13 @@ int main() {
     using namespace spinach;
 
     auto expr = spa("1", "2") * spb("2", "1");
-    auto reduced = simplify_spinor(expr);
+    auto reduced = to_mandelstam(expr);  // sij("1", "2")
 
     std::cout << reduced << std::endl;
 }
 ```
 
-The `examples/amplitude_basis.cpp` program shows an Antares-style rational spinor term and a standard Schouten combination reduced to zero.
+The amplitude example simplifies an Antares-style rational term and reduces a Schouten combination to zero. The amplitude regression test evaluates the angle and square forms of a four-gluon tree amplitude at two exact rational scattering points. [C++ example](examples/amplitude_basis.cpp) · [Phase-space fixtures](tests/test_amplitudes.cpp)
 
 ## YAML CLI
 
@@ -104,7 +104,7 @@ simplify: true
 format: latex
 ```
 
-Supported operators are `spa`, `spb`, `sij`, `mspa`, `mspb`, `mass`, `lg_eps`, `epsv`, `dot`, `metric`, `chain`, `chain_endpoints`, `chain_slash`, `chain_gamma`, `add`, `mul`, `pow`, `neg`, `symbol`, and `number`. Supported output formats are `internal` and `latex`.
+Supported operators are `spa`, `spb`, `sij`, `mspa`, `mspb`, `mass`, `lg_eps`, `epsv`, `dot`, `metric`, `chain`, `chain_endpoints`, `chain_slash`, `chain_gamma`, `expand_massless_chain`, `trace_massless_slashes`, `to_mandelstam`, `add`, `mul`, `pow`, `neg`, `symbol`, and `number`. Supported output formats are `internal` and `latex`. The examples show how to supply kinematic assumptions in YAML. [Examples](docs/examples.md)
 
 Runnable YAML examples live under `examples/`:
 
@@ -155,28 +155,17 @@ Implemented:
 - antisymmetry for angle and square brackets
 - symmetry for Mandelstam invariants
 - Schouten identity reduction for angle and square bracket bilinears
-- Mandelstam elimination in sums using linear momentum-conservation relations
+- `to_mandelstam` conversion for matched bracket pairs and their integer powers in numerators and denominators
+- Mandelstam elimination for explicitly conserved all-outgoing sets of massless momenta
 - same-momentum massive spinor contractions to symbolic masses and little-group epsilon tensors
 - exact massive-vector transversality for `dot(p, epsv(p, I, J, mu))`
 - unique metric contractions into explicit `epsv` Lorentz indices
 - context-dependent mass-shell reductions for `dot(p, p)`
-- structured spinor chains with slash and gamma insertions, endpoint canonicalization, and gamma sorting
+- oriented chains with ordered slash and gamma insertions
+- alternating-bracket expansions for individual massless slash chains and four-dimensional Dirac traces of massless slashes
 - LaTeX-like display formatting via `format_latex`
 - regression tests for rational spinor terms, idempotent simplification, and Schouten reduction
 
-Limitations:
-
-- spinor chains lack contractions, traces, and chain-to-bracket expansion
-- no context-aware momentum-conservation elimination yet
-- no general massive vector contractions beyond unique metric-`epsv` index replacement, normalization, or polarization sums
-- no dimensional-regularization model
-- no full expression canonicalization beyond bracket, Schouten, and Mandelstam rules
-
 ## Roadmap
 
-- add chain contractions, traces, and chain-to-bracket expansion
-- add context-aware momentum-conservation elimination
-- support assumptions and particle ordering contexts
-- add massive spinor-helicity identities and vector polarization algebra
-- improve pretty-printing for bracket notation
-- expand examples into realistic amplitude manipulations
+Open algebra work includes general gamma-matrix contractions and traces, massive vector normalization and polarization sums, and dimensional regularization. Planned kinematics and interoperability work includes more general phase-space evaluation and a stable text format for reconstructed rational terms. [Full roadmap](docs/development/roadmap.md)

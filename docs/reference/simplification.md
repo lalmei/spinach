@@ -70,7 +70,7 @@ metric(mu, nu) * epsv(p, I, J, nu) -> epsv(p, I, J, mu)
 metric(mu, nu) * epsv(p, I, J, mu) -> epsv(p, I, J, nu)
 ```
 
-The metric contraction rules are product-level rules for supported explicit vector operands. They only fire when the contracted index appears exactly once outside the metric and the replacement index is otherwise free. This keeps products with potential vector-vector contractions or repeated-index ambiguities symbolic.
+The metric and its vector must be top-level factors of the same product. The contracted index must occur exactly once outside the metric and the replacement index must be free. Spinach checks the remaining factors for explicit Lorentz labels, including those inside powers, sums, and gamma chains. Indices bound inside a scalar `dot` are local to it. A product containing a native `GiNaC::indexed` object keeps its metric because the native index space has no declared mapping to Spinach labels.
 
 `dot(p, p)` does not reduce by default. Bare momentum labels do not carry mass-shell assumptions. `metric(mu, mu)` also remains symbolic; Spinach does not apply dimension-dependent traces.
 
@@ -83,14 +83,7 @@ dot(p, p) -> mass(p)^2 when p is declared massive in KinematicContext
 
 These rules are only applied by `simplify_spinor(expr, context)`, not by the default `simplify_spinor(expr)`.
 
-Spinor chains:
-
-```text
-chain(j|...|i) -> -chain(i|...|j) when j sorts after i
-γ^ν γ^μ -> -γ^μ γ^ν within each contiguous gamma run when μ sorts before ν
-```
-
-Sign note: endpoint reversal also reverses the segment list. Gamma sorting applies only within contiguous gamma runs; slash and gamma segments are not reordered relative to each other.
+For an endpoint-only chain, equal labels give zero and reversing the endpoints changes the sign. Chains with insertions retain their orientation and segment order, including repeated gamma indices. Use `expand_massless_chain` to supply a left chirality and factor a massless slash chain. [Chain API](spinor-api.md#spinor-chains)
 
 ## Schouten identities
 
@@ -98,7 +91,7 @@ For four distinct labels, the standard angle and square bracket Schouten relatio
 
 ```text
 <a b><c d> + <a c><d b> + <a d><b c> = 0
-[b a][c d] + [b c][d a] + [b d][c a] = 0
+[a b][c d] + [a c][d b] + [a d][b c] = 0
 ```
 
 Example:
@@ -114,11 +107,20 @@ The same reduction applies to the corresponding square-bracket combination.
 
 ## Momentum conservation
 
-In sums that contain Mandelstam invariants with at least three distinct labels, Spinach eliminates redundant `sij` coefficients using linear momentum-conservation relations among the invariants.
+For a declared all-outgoing set whose momenta sum to zero, the sum of `sij(i,j)` over its members `j` vanishes for each explicitly massless momentum `i`. This includes massless spectators outside the set. Each declaration needs at least two distinct, nonempty labels, all explicitly massless. The context-aware simplifier solves eligible declarations together and uses lexicographic label-pair order to choose a common basis. It substitutes these relations into the whole expression, including products and denominators. If the declared relations make a denominator exactly zero, GiNaC raises a pole exception.
 
-This is an algebraic reduction on the symbolic `sij` variables. It does not require a declared momentum-conservation context or external kinematic data.
+```cpp
+KinematicContext event;
+for (auto leg : {"1", "2", "3", "4"}) event.assume_massless(leg);
+event.assume_momentum_conservation({"1", "2", "3", "4"});
 
-Massive and tensor symbols do not introduce labels into this massless Mandelstam elimination pass. `KinematicContext` can record momentum-conservation declarations, but a context-aware Mandelstam elimination pass has not been implemented yet.
+auto sum = sij("1", "2") + sij("1", "3");
+simplify_spinor(sum)                         // s12 + s13
+simplify_spinor(sum + sij("1", "4"), event)  // 0
+simplify_spinor(sij("1", "2"), event)        // s34
+```
+
+An undeclared set, or a declaration that includes a massive or unknown member, supplies no relation. A label with unknown or nonzero mass also stays outside the set of projection momenta.
 
 ## Recursive behavior
 
@@ -128,9 +130,7 @@ The simplifier rebuilds supported GiNaC containers after simplifying their opera
 - `mul`
 - `power`
 
-For sums, it then applies Schouten reduction and Mandelstam elimination before returning the result.
-
-This is enough for the current examples and tests, including products, sums, powers, and reciprocal factors.
+For sums, the simplifier applies the angle and square Schouten relations. If a combination cancels, a remaining constant or rational term keeps its value.
 
 ## Signs in products and powers
 
@@ -208,14 +208,17 @@ to_mandelstam(spa("1", "2") * spb("2", "1") + spa("1", "3") * spb("3", "1"))
 // sij("1", "2") + sij("1", "3")
 ```
 
-Products such as `spa("1","2") * spb("3","1")` or `spa("1","2") * spb("1","2")` are left unchanged because the labels do not satisfy `spa(i,j) * spb(j,i)`. The pass is recursive over sums, products, and powers but does not apply Schouten identities or momentum-conservation elimination; run `simplify_spinor` afterward if needed.
+For integer powers, each matched pair contributes one invariant in the numerator or denominator. Any excess power stays on its original bracket.
 
-`to_mandelstam` is opt-in and is not part of `simplify_spinor` by default.
+```cpp
+auto a = spa("1", "2");
+auto b = spb("2", "1");
+to_mandelstam(GiNaC::pow(a, 3) * GiNaC::pow(b, 2))  // a * s12^2
+to_mandelstam(1 / (GiNaC::pow(a, 2) * b))            // 1 / (a * s12)
+```
 
-## Not implemented
+An angle bracket in the numerator and a square bracket in the denominator do not form a pair. The rule requires reversed label order and integer multiplicities. Equal-order factors such as `spa("1","2") * spb("1","2")` stay symbolic. Call this explicit conversion on the original oriented brackets before using `simplify_spinor` for Schouten or contextual conservation identities.
 
-- Context-aware momentum-conservation elimination
-- Chain contractions, traces, and chain-to-bracket expansion
-- Other massive spinor identities, general vector contractions beyond unique metric-`epsv` index replacement, normalization, and polarization sums
-- Dimensional-regularization compatibility
-- Global expression canonicalization beyond the current bracket, Schouten, and Mandelstam rules
+## Further algebra
+
+General gamma contractions, massive polarization identities, and dimensional regularization remain open. [Roadmap](../development/roadmap.md)
