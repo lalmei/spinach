@@ -1,9 +1,11 @@
 #include <spinach/chain.hpp>
 
+#include <spinach/spinor.hpp>
 #include <spinach/symbols.hpp>
 
 #include <algorithm>
 #include <sstream>
+#include <stdexcept>
 
 namespace spinach {
 namespace {
@@ -118,54 +120,20 @@ std::optional<SpinorChain> decode_chain_payload(const std::string &encoded) {
   return std::nullopt;
 }
 
-void remove_empty_segments(SpinorChain &chain) {
-  chain.segments.erase(
-      std::remove_if(chain.segments.begin(), chain.segments.end(),
-                     [](const ChainSegment &segment) { return segment.label.empty(); }),
-      chain.segments.end());
-}
-
-int sort_gamma_run(std::vector<ChainSegment>::iterator begin,
-                   std::vector<ChainSegment>::iterator end) {
-  int sign = 1;
-  for (auto it = begin; it != end; ++it) {
-    for (auto next = std::next(it); next != end; ++next) {
-      if (next->label < it->label) {
-        std::swap(*it, *next);
-        sign = -sign;
-      }
+GiNaC::ex alternating_brackets(const std::vector<std::string> &labels,
+                               ChainChirality left) {
+  GiNaC::ex result = 1;
+  bool angle = left == ChainChirality::Angle;
+  for (std::size_t i = 1; i < labels.size(); ++i) {
+    const auto &a = labels[i - 1];
+    const auto &b = labels[i];
+    if (a == b) {
+      return 0;
     }
+    result *= angle ? spa(a, b) : spb(a, b);
+    angle = !angle;
   }
-  return sign;
-}
-
-int canonicalize_chain_structure(SpinorChain &chain) {
-  remove_empty_segments(chain);
-
-  int sign = 1;
-  if (chain.left > chain.right) {
-    std::swap(chain.left, chain.right);
-    std::reverse(chain.segments.begin(), chain.segments.end());
-    sign = -1;
-  }
-
-  for (std::size_t idx = 0; idx < chain.segments.size();) {
-    if (chain.segments[idx].kind != ChainSegmentKind::Gamma) {
-      ++idx;
-      continue;
-    }
-    const auto run_begin =
-        chain.segments.begin() + static_cast<std::ptrdiff_t>(idx);
-    auto run_end = run_begin;
-    while (run_end != chain.segments.end() &&
-           run_end->kind == ChainSegmentKind::Gamma) {
-      ++run_end;
-    }
-    sign *= sort_gamma_run(run_begin, run_end);
-    idx = static_cast<std::size_t>(run_end - chain.segments.begin());
-  }
-
-  return sign;
+  return result;
 }
 
 } // namespace
@@ -211,12 +179,53 @@ GiNaC::ex canonicalize_spinor_chain(const GiNaC::ex &expr) {
   }
 
   SpinorChain chain = *parsed;
-  const int sign = canonicalize_chain_structure(chain);
-  GiNaC::ex normalized = make_spinor_chain(chain);
-  if (sign < 0) {
-    normalized = -normalized;
+  if (!chain.segments.empty() || chain.left.empty() || chain.right.empty()) {
+    return make_spinor_chain(chain);
   }
-  return normalized;
+  if (chain.left == chain.right) {
+    return 0;
+  }
+  if (chain.left > chain.right) {
+    std::swap(chain.left, chain.right);
+    return -make_spinor_chain(chain);
+  }
+  return make_spinor_chain(chain);
+}
+
+GiNaC::ex expand_massless_chain(const GiNaC::ex &expr, ChainChirality left) {
+  const auto chain = parse_spinor_chain(expr);
+  if (!chain || chain->left.empty() || chain->right.empty()) {
+    throw std::invalid_argument(
+        "expected a spinor chain with two labeled endpoints");
+  }
+  std::vector<std::string> labels{chain->left};
+  for (const auto &segment : chain->segments) {
+    if (segment.kind != ChainSegmentKind::Slash || segment.label.empty()) {
+      throw std::invalid_argument(
+          "massless expansion requires labeled slash insertions");
+    }
+    labels.push_back(segment.label);
+  }
+  labels.push_back(chain->right);
+  return alternating_brackets(labels, left);
+}
+
+GiNaC::ex trace_massless_slashes(const std::vector<std::string> &momenta) {
+  if (momenta.empty()) {
+    return 4;
+  }
+  if (std::any_of(momenta.begin(), momenta.end(),
+                  [](const std::string &label) { return label.empty(); })) {
+    throw std::invalid_argument(
+        "expected a nonempty label for each momentum slash");
+  }
+  if (momenta.size() % 2 != 0) {
+    return 0;
+  }
+  auto cycle = momenta;
+  cycle.push_back(momenta.front());
+  return alternating_brackets(cycle, ChainChirality::Angle) +
+         alternating_brackets(cycle, ChainChirality::Square);
 }
 
 } // namespace spinach

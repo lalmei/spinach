@@ -29,7 +29,7 @@ int main() {
   const auto chain = spinor_chain({"1", "P", "2"});
   assert(!chain.is_zero());
   require_equal(simplify_spinor(spinor_chain({"2", "P", "1"})),
-                -spinor_chain({"1", "P", "2"}));
+                spinor_chain({"2", "P", "1"}));
   require_equal(simplify_spinor(chain * spa("2", "1")), -chain * spa("1", "2"));
 
   std::cout << "spinor API tests passed\n";
