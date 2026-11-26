@@ -244,22 +244,34 @@ metric_replacement_index(const MetricTensor &metric_tensor,
   return std::nullopt;
 }
 
-std::map<std::string, int>
-lorentz_index_counts(const GiNaC::exvector &factors) {
-  std::map<std::string, int> counts;
-  for (const auto &factor : factors) {
-    if (const auto metric_tensor = parse_metric(factor)) {
-      ++counts[metric_tensor->first];
-      ++counts[metric_tensor->second];
-      continue;
-    }
-
-    if (const auto operand = parse_lorentz_operand(factor);
-        operand && operand->kind == LorentzOperandKind::MassiveVector) {
-      ++counts[operand->lorentz_index];
+// A metric and its vector must both be top-level factors. One occurrence in
+// any other subtree already rules out the rewrite, irrespective of the power
+// or the number of summands carrying that index.
+bool count_lorentz_indices(const GiNaC::ex &factor,
+                           std::map<std::string, int> &counts) {
+  if (GiNaC::is_a<GiNaC::indexed>(factor)) {
+    // Native GiNaC index spaces have no mapping to Spinach's Lorentz labels.
+    return false;
+  }
+  for (std::size_t i = 0; i < factor.nops(); ++i) {
+    if (!count_lorentz_indices(factor.op(i), counts)) {
+      return false;
     }
   }
-  return counts;
+  if (const auto tensor = parse_metric(factor)) {
+    ++counts[tensor->first];
+    ++counts[tensor->second];
+  } else if (const auto vector = parse_massive_vector(factor)) {
+    ++counts[vector->lorentz_index];
+  } else if (const auto chain = parse_spinor_chain(factor)) {
+    for (const auto &segment : chain->segments) {
+      if (segment.kind == ChainSegmentKind::Gamma) {
+        ++counts[segment.label];
+      }
+    }
+  }
+  // A Lorentz dot product is scalar. Its operand indices are bound inside it.
+  return true;
 }
 
 GiNaC::ex product_from_factors(const GiNaC::exvector &factors) {
@@ -272,13 +284,24 @@ GiNaC::ex product_from_factors(const GiNaC::exvector &factors) {
 
 std::optional<GiNaC::ex>
 contract_metric_vector_product(const GiNaC::exvector &input_factors) {
+  if (std::none_of(input_factors.begin(), input_factors.end(),
+                   [](const GiNaC::ex &factor) {
+                     return parse_metric(factor).has_value();
+                   })) {
+    return std::nullopt;
+  }
   GiNaC::exvector factors = input_factors;
   bool changed = false;
   bool progress = true;
 
   while (progress) {
     progress = false;
-    const auto counts = lorentz_index_counts(factors);
+    std::map<std::string, int> counts;
+    for (const auto &factor : factors) {
+      if (!count_lorentz_indices(factor, counts)) {
+        return std::nullopt;
+      }
+    }
 
     for (std::size_t metric_idx = 0; metric_idx < factors.size(); ++metric_idx) {
       const auto metric_tensor = parse_metric(factors[metric_idx]);

@@ -93,5 +93,34 @@ int main() {
   require_equal(format_latex(dot("p", epsv("q", "I", "J", "mu"))),
                 "p\\cdot \\varepsilon^{mu}_{q,IJ}");
 
+  const auto candidate = metric("mu", "nu") * epsv("p", "I", "J", "nu");
+  const auto contracted = epsv("p", "I", "J", "mu");
+  const auto other_mu = epsv("q", "K", "L", "mu");
+  const auto other_nu = epsv("q", "K", "L", "nu");
+  const GiNaC::symbol scalar("x");
+  const auto gamma_mu = chain_gamma("i", {"mu"}, "j");
+  for (const GiNaC::ex &ambiguous : GiNaC::exvector{
+           GiNaC::pow(other_nu, 2), 1 / other_mu, GiNaC::pow(scalar, other_mu),
+           other_mu + epsv("r", "K", "L", "mu"), gamma_mu,
+           chain_gamma("i", {"rho", "nu"}, "j"),
+           GiNaC::pow(metric("mu", "rho"), 2)}) {
+    require_equal(simplify_spinor(candidate * ambiguous),
+                  candidate * ambiguous);
+  }
+
+  // The gamma index blocks only its own pair. The disjoint metric still
+  // contracts, as does a metric next to a scalar with bound indices.
+  const auto disjoint = metric("a", "b") * epsv("q", "K", "L", "b");
+  require_equal(simplify_spinor(candidate * gamma_mu * disjoint),
+                candidate * gamma_mu * epsv("q", "K", "L", "a"));
+  const auto scalar_dot = dot("p", other_mu);
+  const auto slashes = chain_slash("mu", "nu", "j");
+  require_equal(simplify_spinor(candidate * scalar_dot * slashes),
+                contracted * scalar_dot * slashes);
+
+  const auto native =
+      GiNaC::indexed(scalar, GiNaC::varidx(GiNaC::symbol("mu"), 4));
+  require_equal(simplify_spinor(candidate * native), candidate * native);
+
   std::cout << "tensor tests passed\n";
 }
