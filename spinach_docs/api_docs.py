@@ -17,7 +17,6 @@ from spinach_docs.paths import (
     DOXYFILE,
     DOXYGEN_XML,
     ROOT,
-    TOOLS_DIR,
 )
 
 DOXYBOOK2_VERSION = os.environ.get("DOXYBOOK2_VERSION", "v1.5.0")
@@ -71,7 +70,7 @@ def ensure_doxybook2() -> Path:
     )
 
     log(f"downloading doxybook2 {DOXYBOOK2_VERSION}")
-    TOOLS_DIR.mkdir(parents=True, exist_ok=True)
+    DOXYBOOK2.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmpdir:
         archive = Path(tmpdir) / "doxybook2.zip"
         urllib.request.urlretrieve(url, archive)
@@ -110,6 +109,7 @@ For narrative examples and conventions, see [Spinor API](../spinor-api.md).
 
 def run_doxygen(*, warn_as_error: bool = False) -> subprocess.CompletedProcess[str]:
     require_cmd("doxygen")
+    DOXYGEN_XML.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     if warn_as_error:
         env["DOXYGEN_WARN_AS_ERROR"] = "YES"
@@ -217,7 +217,8 @@ def _collect_markdown_files(root: Path) -> dict[Path, str]:
 def check_api_docs_fresh() -> None:
     log("checking generated API docs are up to date")
     if not API_DIR.is_dir():
-        die("generated API docs missing; run make docs-api")
+        generate_api_docs()
+        return
 
     with tempfile.TemporaryDirectory(prefix="spinach-api-docs-") as tmp:
         temp_api = Path(tmp) / "api"

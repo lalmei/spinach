@@ -47,7 +47,7 @@ From the repository root:
 # Regenerate API reference markdown
 make docs-api
 
-# Fail if headers are undocumented or generated API output is stale
+# Check public headers and generate missing API pages or check existing pages for drift
 make docs-check-api
 
 # Full docs gate: API checks + Zensical site build
@@ -85,8 +85,7 @@ on your `PATH`. Set `DOXYBOOK2=/path/to/doxybook2` to override.
 
 ## CI
 
-GitHub Actions runs `make docs-check-api` on every push and pull request. Site builds
-can be added later when documentation hosting is configured.
+GitHub Actions checks public headers, generates the API reference, and builds the Zensical site with `make docs-check` on pull requests and pushes to main.
 
 ## Adding a new public symbol
 

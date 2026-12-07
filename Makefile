@@ -10,7 +10,7 @@ CHECK_DOCS ?= scripts/check_docs.sh
 .PHONY: configure build test clean distclean example cli-example format shell docs docs-api docs-check-api docs-check docs-serve docs-clean ensure-docs docker-build docker-shell
 
 configure:
-	@if [ ! -d "$(BUILD_DIR)" ]; then meson setup "$(BUILD_DIR)"; fi
+	@if [ ! -f "$(BUILD_DIR)/build.ninja" ]; then meson setup "$(BUILD_DIR)"; fi
 
 build: configure
 	ninja -C "$(BUILD_DIR)"
