@@ -2,6 +2,7 @@
 
 #include <ginac/ginac.h>
 
+#include <charconv>
 #include <map>
 #include <mutex>
 #include <sstream>
@@ -90,8 +91,11 @@ GiNaC::ex intern_symbol(const std::string &name) {
 
 GiNaC::ex make_spinor_symbol(SpinorSymbolKind kind, const std::string &first,
                              const std::string &second) {
-  return intern_symbol(kPrefix + kind_name(kind) + "(" + first + "," + second +
-                       ")");
+  std::string tag = kPrefix + kind_name(kind);
+  if (first.find(',') != std::string::npos) {
+    tag += "#" + std::to_string(first.size());
+  }
+  return intern_symbol(tag + "(" + first + "," + second + ")");
 }
 
 std::optional<SpinorSymbol> parse_spinor_symbol(const GiNaC::ex &expr) {
@@ -106,15 +110,27 @@ std::optional<SpinorSymbol> parse_spinor_symbol(const GiNaC::ex &expr) {
   }
 
   const auto open = name.find('(', prefix.size());
-  const auto comma = name.find(',', open == std::string::npos ? 0 : open + 1);
-  const auto close = name.rfind(')');
-  if (open == std::string::npos || comma == std::string::npos ||
-      close == std::string::npos || close <= comma) {
+  if (open == std::string::npos || name.back() != ')') {
     return std::nullopt;
   }
-
-  const auto kind =
-      parse_kind(name.substr(prefix.size(), open - prefix.size()));
+  const auto tag = name.substr(prefix.size(), open - prefix.size());
+  const auto marker = tag.find('#');
+  const auto kind = parse_kind(tag.substr(0, marker));
+  auto comma = name.find(',', open + 1);
+  if (marker != std::string::npos) {
+    std::size_t length = 0;
+    const auto end = tag.data() + tag.size();
+    const auto parsed = std::from_chars(tag.data() + marker + 1, end, length);
+    if (parsed.ec != std::errc{} || parsed.ptr != end ||
+        length >= name.size() - open - 1) {
+      return std::nullopt;
+    }
+    comma = open + 1 + length;
+  }
+  const auto close = name.size() - 1;
+  if (comma >= close || name[comma] != ',') {
+    return std::nullopt;
+  }
   if (!kind) {
     return std::nullopt;
   }

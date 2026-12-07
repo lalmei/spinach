@@ -29,6 +29,8 @@ __spinach_dot(mom:p,epsv:p:mu:I:J)
 __spinach_metric(mu,nu)
 ```
 
+When the first payload contains a comma, the kind carries its byte length. For example, `__spinach_spa#3(a,b,c)` represents labels `a,b` and `c`, while `__spinach_spa(a,b,c)` represents `a` and `b,c`.
+
 Chains encode structured segments in the `first` payload field:
 
 ```text
