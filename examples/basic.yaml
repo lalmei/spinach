@@ -1,0 +1,5 @@
+expression:
+  mul:
+    - spa: ["1", "2"]
+    - spb: ["2", "1"]
+simplify: true

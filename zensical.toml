@@ -1,0 +1,34 @@
+[project]
+site_name = "Spinach"
+site_description = "GiNaC-based symbolic algebra for spinor-helicity calculations"
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { Home = "index.md" },
+  { "Getting Started" = "getting-started.md" },
+  { Concepts = "concepts.md" },
+  { "Examples" = "examples.md" },
+  { Reference = [
+    { "Spinor API" = "reference/spinor-api.md" },
+    { "C++ API (generated)" = "reference/api/index.md" },
+    { Simplification = "reference/simplification.md" },
+    { "Internal Design" = "reference/internal-design.md" },
+  ] },
+  { Development = [
+    { "Build and Test" = "development/build-and-test.md" },
+    { "API Documentation" = "development/api-documentation.md" },
+    { Roadmap = "development/roadmap.md" },
+  ] },
+]
+
+[project.markdown_extensions]
+toc = {}
+tables = {}
+fenced_code = {}
+admonition = {}
+
+[project.markdown_extensions.pymdownx.highlight]
+anchor_linenums = true
+
+[project.markdown_extensions.pymdownx.superfences]

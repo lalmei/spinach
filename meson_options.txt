@@ -1,0 +1,3 @@
+option('build_examples', type: 'boolean', value: true, description: 'Build example programs')
+option('build_tests', type: 'boolean', value: true, description: 'Build unit tests')
+option('build_cli', type: 'feature', value: 'auto', description: 'Build the YAML-driven spinach CLI')

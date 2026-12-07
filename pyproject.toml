@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spinach-docs"
+version = "0.1.0"
+description = "Documentation environment for the Spinach C++ library"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+docs = [
+  "zensical>=0.0.40",
+]
+
+[project.scripts]
+spinach-docs = "spinach_docs.cli:main"
+
+[tool.setuptools]
+packages = ["spinach_docs"]

@@ -1,0 +1,26 @@
+# Roadmap
+
+## Implemented and tested
+
+- Rational bracket expressions support `to_mandelstam` in sums, products, and powers. Matching integer multiplicities convert on either side of a fraction.
+- Two exact rational massless four-point scattering fixtures check a four-gluon tree amplitude, Lorentz invariants, and a mixed bracket ratio. The fixtures live in `tests/test_amplitudes.cpp`.
+- Explicit kinematic contexts supply diagonal mass-shell rules and Mandelstam relations for declared all-outgoing sets of massless momenta.
+- Ordered chains support alternating-bracket expansion for massless slash insertions and four-dimensional Dirac traces of massless slashes.
+- Lorentz dot products and metrics support exact massive-vector transversality and unique metric contractions into an explicit polarization-vector index.
+
+## Open algebra work
+
+- General chain contractions and traces with free gamma indices or massive insertions
+- Additional massive spinor identities, vector normalization, and polarization sums
+- Derivatives with respect to spinor variables
+- Dimensional regularization, including dimension-dependent tensor identities
+
+## Open kinematics work
+
+- Momentum-conservation reduction involving massive legs and configurable particle ordering
+- A public phase-space evaluation interface and optional finite-field evaluation
+
+## Open compatibility work
+
+- Expression import/export and a stable text format for reconstructed rational terms
+- Conventions and round-trip tests for SpinorHelicity4D-style notation and Antares-style stored terms

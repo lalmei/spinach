@@ -1,0 +1,29 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    meson \
+    ninja-build \
+    pkg-config \
+    python3-venv \
+    python3-pip \
+    git \
+    cmake \
+    clang-format \
+    gdb \
+    vim \
+    nano \
+    doxygen \
+    curl \
+    unzip \
+    libcli11-dev \
+    libginac-dev \
+    libcln-dev \
+    libyaml-cpp-dev \
+    catch2 \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspaces/spinach

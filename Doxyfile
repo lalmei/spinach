@@ -1,0 +1,39 @@
+# Doxygen configuration for Spinach public API documentation.
+
+PROJECT_NAME           = "Spinach"
+PROJECT_BRIEF          = "GiNaC-based symbolic algebra for spinor-helicity calculations"
+OUTPUT_DIRECTORY       = build/doxygen
+CREATE_SUBDIRS         = NO
+
+INPUT                  = include/spinach
+FILE_PATTERNS          = *.hpp
+RECURSIVE              = NO
+EXCLUDE                = include/spinach/version.hpp \
+                         include/spinach/meson.build
+
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = NO
+EXTRACT_LOCAL_CLASSES  = NO
+HIDE_UNDOC_MEMBERS     = YES
+HIDE_UNDOC_CLASSES     = YES
+HIDE_FRIEND_COMPOUNDS  = YES
+
+BUILTIN_STL_SUPPORT    = NO
+CPP_CLI_SUPPORT        = NO
+
+EXCLUDE_SYMBOLS      = std
+
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+GENERATE_XML           = YES
+XML_PROGRAMLISTING     = NO
+
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = YES
+
+JAVADOC_AUTOBRIEF      = YES
+AUTOLINK_SUPPORT       = YES
+MARKDOWN_SUPPORT       = YES
