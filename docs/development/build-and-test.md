@@ -92,16 +92,14 @@ to run; enabling auto-merge is a separate decision.
 
 ## Dirac reduction benchmark
 
-Development snapshot `28de7e3` on `leo/dirac-traces` adds utilities for
-closed fermion traces in a caller-supplied dimension. This snapshot is
-separate from the existing 4D massless slash-trace API. Use
+The [closed fermion trace API](../reference/dirac.md) reduces traces in a caller-supplied dimension. Use
 `reduce_dirac_trace` for an ordered word of gamma matrices and off-shell
 slashes, `reduce_dirac_trace_hv` for the oriented four-frame prescription
 for gamma five, and `reduce_dirac_sum` to collect weighted copies of the same
 word before tracing. For example, contracting the repeated index in
 `tr(γμ slash(p) γ^μ slash(q))` gives `4(2−D) p·q` with `tr(1) = 4`.
 
-The branch's benchmark checked 15 exact symbolic differences against serial
+The conversion benchmark at revision `988c11e` checked 15 exact symbolic differences against serial
 FORM 5.0.2. All vanished. Selected first-run results on an Apple M3 were:
 
 | Workload | Spinach | FORM |
@@ -112,6 +110,6 @@ FORM 5.0.2. All vanished. Selected first-run results on an Apple M3 were:
 
 Each entry is median wall time over five interleaved processes after warmup,
 including startup, parsing, reduction, and collection. The last row substitutes
-the dimension of the entire trace. The snapshot contains the raw measurements
-in `benchmarks/dirac-form-conversion2-m3.csv`; reproduce them from a release
-build there with `python3 benchmarks/dirac_bench.py --build build-dirac --batch 8192 --samples 5`.
+the dimension of the entire trace. The repository contains the raw measurements
+in `benchmarks/dirac-form-conversion2-m3.csv`; run the same workloads from a release
+build with `python3 benchmarks/dirac_bench.py --build build-dirac --batch 8192 --samples 5`.

@@ -157,3 +157,22 @@ The accumulator reuses prepared scalar weights and index counts between distinct
 | Repeat | 2−2ε | 44.07 | 36.44 | 58.71 | 7.63 |
 
 The 8,192-term symbolic-D fixture saved 5.9% and 15.6% of its end-to-end wall time on the shared host. A second comparison ran eight symbolic-D batches per process with the same driver executable and switched the linked Spinach library. After two warmup pairs, the new build used less CPU in all 16 measured pairs. The median paired saving was 4.75 ms per batch. The [profile](profile-batch.md#grouped-word-accumulation) measures word accumulation separately. The [CPU and memory tables](word-accumulation-resources.md) and [timing CSV](dirac-form-word-accumulation-m3.csv) cover all fixtures.
+
+## Reproducing historical builds
+
+The reports identify the original development commits. To build the corresponding reducer from the integrated history, use the revision in the second column.
+
+| Recorded revision | Integrated revision |
+| --- | --- |
+| `c53dfc8` | `08101a4` |
+| `d306ca4` | `7de8892` |
+| `3c64923` | `6813cc5` |
+| `b4c3b05` | `007366a` |
+| `a02f518` | `669da90` |
+| `e315bad` | `633e152` |
+| `cda27dd` | `f1d187c` |
+| `602a3e3` | `65764bc` |
+| `e296007` | `d57031b` |
+| `34adfd0` | `9ea1501` |
+| `28de7e3` | `988c11e` |
+| `0df80dc` | `6e5a0b2` |
