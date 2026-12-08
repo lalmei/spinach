@@ -46,6 +46,13 @@ test_tensor = executable(
   dependencies: spinach_dep,
 )
 
+test_dirac = executable(
+  'test_dirac',
+  'test_dirac.cpp',
+  dependencies: spinach_dep,
+)
+
+test('dirac', test_dirac)
 test('spinor', test_spinor)
 test('simplify', test_simplify)
 test('amplitudes', test_amplitudes)

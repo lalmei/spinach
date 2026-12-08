@@ -92,6 +92,7 @@ private:
   GiNaC::ex parse_dot_product(const YAML::Node &node);
   GiNaC::ex parse_sum(const YAML::Node &node);
   GiNaC::ex parse_product(const YAML::Node &node);
+  GiNaC::ex parse_dirac_trace(const YAML::Node &node);
   GiNaC::ex parse_power(const YAML::Node &node);
   GiNaC::ex parse_expression_map(const YAML::Node &node);
 };
@@ -169,6 +170,65 @@ GiNaC::ex ExpressionParser::parse_power(const YAML::Node &node) {
       "pow must be [base, exponent] or {base: ..., exponent: ...}");
 }
 
+std::vector<spinach::GammaFactor> parse_dirac_word(const YAML::Node &node) {
+  if (!node.IsSequence())
+    throw std::runtime_error("dirac_trace word must be an ordered sequence");
+  std::vector<spinach::GammaFactor> word;
+  for (const auto &factor : node) {
+    if (factor.IsScalar() && factor.as<std::string>() == "gamma5") {
+      word.push_back({spinach::DiracKind::Gamma5, ""});
+    } else if (factor.IsMap() && factor.size() == 1 && factor["gamma"]) {
+      word.push_back(
+          {spinach::DiracKind::Index, require_label(factor["gamma"], "gamma")});
+    } else if (factor.IsMap() && factor.size() == 1 && factor["slash"]) {
+      word.push_back(
+          {spinach::DiracKind::Slash, require_label(factor["slash"], "slash")});
+    } else {
+      throw std::runtime_error(
+          "expected gamma, slash, or gamma5 in dirac_trace");
+    }
+  }
+  return word;
+}
+
+GiNaC::ex ExpressionParser::parse_dirac_trace(const YAML::Node &node) {
+  if (!node.IsMap() || !node["dimension"] ||
+      node["word"].IsDefined() == node["terms"].IsDefined())
+    throw std::runtime_error(
+        "dirac_trace requires a dimension and exactly one of word or terms");
+  for (const auto &entry : node) {
+    const auto key = entry.first.as<std::string>();
+    if (key != "word" && key != "terms" && key != "dimension" &&
+        key != "hv_frame")
+      throw std::runtime_error("unknown dirac_trace option: " + key);
+  }
+  const auto dimension = parse_expression(node["dimension"]);
+  std::optional<std::array<std::string, 4>> frame;
+  if (node["hv_frame"]) {
+    const auto axes = require_labels(node["hv_frame"], "hv_frame");
+    if (axes.size() != 4)
+      throw std::runtime_error("hv_frame requires four ordered vectors");
+    frame = {{axes[0], axes[1], axes[2], axes[3]}};
+  }
+  if (node["word"]) {
+    const auto word = parse_dirac_word(node["word"]);
+    return frame ? spinach::reduce_dirac_trace_hv(word, dimension, *frame)
+                 : spinach::reduce_dirac_trace(word, dimension);
+  }
+  if (!node["terms"].IsSequence())
+    throw std::runtime_error("dirac_trace terms must be a sequence");
+  std::vector<spinach::WeightedTrace> terms;
+  for (const auto &term : node["terms"]) {
+    if (!term.IsMap() || term.size() != 2 || !term["coefficient"] ||
+        !term["word"])
+      throw std::runtime_error(
+          "each dirac_trace term requires coefficient and word");
+    terms.push_back({parse_expression(term["coefficient"]),
+                     parse_dirac_word(term["word"])});
+  }
+  return spinach::reduce_dirac_sum(std::move(terms), dimension, frame);
+}
+
 GiNaC::ex ExpressionParser::parse_expression_map(const YAML::Node &node) {
   if (node.size() != 1) {
     throw std::runtime_error(
@@ -235,6 +295,10 @@ GiNaC::ex ExpressionParser::parse_expression_map(const YAML::Node &node) {
   if (op == "metric") {
     const auto [first, second] = require_label_pair(value, "metric");
     return spinach::metric(first, second);
+  }
+
+  if (op == "dirac_trace") {
+    return parse_dirac_trace(value);
   }
 
   if (op == "chain") {

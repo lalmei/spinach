@@ -104,7 +104,7 @@ simplify: true
 format: latex
 ```
 
-Supported operators are `spa`, `spb`, `sij`, `mspa`, `mspb`, `mass`, `lg_eps`, `epsv`, `dot`, `metric`, `chain`, `chain_endpoints`, `chain_slash`, `chain_gamma`, `expand_massless_chain`, `trace_massless_slashes`, `to_mandelstam`, `add`, `mul`, `pow`, `neg`, `symbol`, and `number`. Supported output formats are `internal` and `latex`. The examples show how to supply kinematic assumptions in YAML. [Examples](docs/examples.md)
+Supported operators are `spa`, `spb`, `sij`, `mspa`, `mspb`, `mass`, `lg_eps`, `epsv`, `dot`, `metric`, `chain`, `chain_endpoints`, `chain_slash`, `chain_gamma`, `expand_massless_chain`, `trace_massless_slashes`, `dirac_trace`, `to_mandelstam`, `add`, `mul`, `pow`, `neg`, `symbol`, and `number`. Supported output formats are `internal` and `latex`. The examples show how to supply kinematic assumptions in YAML. [Examples](docs/examples.md)
 
 Runnable YAML examples live under `examples/`:
 
@@ -169,4 +169,6 @@ Implemented:
 
 ## Roadmap
 
-Open algebra work includes general gamma-matrix contractions and traces, massive vector normalization and polarization sums, and further dimension-dependent tensor identities. Planned kinematics and interoperability work includes more general phase-space evaluation and a stable text format for reconstructed rational terms. [Full roadmap](docs/development/roadmap.md)
+Single closed fermion lines can also be reduced in symbolic dimension with `reduce_dirac_trace` or `reduce_dirac_trace_hv`. The CLI accepts the same inputs through `dirac_trace`. See the [conventions and example](docs/reference/dirac.md).
+
+Open algebra work includes open fermion chains and contractions between multiple traces, massive vector normalization and polarization sums, and further dimension-dependent tensor identities. Planned kinematics and interoperability work includes more general phase-space evaluation and a stable text format for reconstructed rational terms. [Full roadmap](docs/development/roadmap.md)

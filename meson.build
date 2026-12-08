@@ -25,6 +25,7 @@ public_include = include_directories('include')
 
 spinach_sources = files(
   'src/chain.cpp',
+  'src/dirac.cpp',
   'src/format.cpp',
   'src/kinematics.cpp',
   'src/massive.cpp',
@@ -61,6 +62,7 @@ endif
 
 install_headers(
   'include/spinach/chain.hpp',
+  'include/spinach/dirac.hpp',
   'include/spinach/format.hpp',
   'include/spinach/kinematics.hpp',
   'include/spinach/massive.hpp',

@@ -157,6 +157,8 @@ std::string format_spinor_symbol(const SpinorSymbol &symbol) {
     }
     return symbol.first + "\\cdot " + symbol.second;
   }
+  case SpinorSymbolKind::IndexedMomentum:
+    return symbol.first + "^{" + symbol.second + "}";
   case SpinorSymbolKind::Metric: {
     const auto metric_tensor = parse_metric(
         make_spinor_symbol(symbol.kind, symbol.first, symbol.second));
@@ -193,6 +195,8 @@ int symbol_rank(SpinorSymbolKind kind) {
     return 9;
   case SpinorSymbolKind::Chain:
     return 10;
+  case SpinorSymbolKind::IndexedMomentum:
+    return 11;
   }
   return 11;
 }
