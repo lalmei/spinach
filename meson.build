@@ -69,7 +69,6 @@ install_headers(
   'include/spinach/symbols.hpp',
   'include/spinach/simplify.hpp',
   'include/spinach/tensor.hpp',
-  'include/spinach/transverse.hpp',
   subdir: 'spinach',
 )
 
