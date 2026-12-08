@@ -51,6 +51,13 @@ int main() {
                 4 * (2 - D) *
                     (lq * dot("r", "s") - dot("l", "r") * dot("q", "s") +
                      dot("l", "s") * dot("q", "r")));
+  // Both summed indices survive the initial scan. Pairing the leading gamma
+  // with different partners must restore the other dummy and its position.
+  require_equal(trace({mu, nu, l, q, mu, nu, r, s}),
+                4 * D * (2 - D) * lq * dot("r", "s") +
+                    4 * (D * D - 10 * D + 16) *
+                        (dot("l", "r") * dot("q", "s") -
+                         dot("l", "s") * dot("q", "r")));
   // Equal spellings in different index spaces do not create dummy indices.
   const GammaFactor slash_mu{DiracKind::Slash, "mu"};
   require_equal(trace({mu, slash_mu}), 4 * indexed_momentum("mu", "mu"));

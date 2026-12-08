@@ -77,7 +77,7 @@ Chains use interned symbols with structured payloads rather than opaque pipe str
 
 ## Closed Dirac traces
 
-The pairing recursion carries a sign and a sequence of 32-bit factor IDs. The factor table holds one GiNaC expression per distinct atom. For a sum of traces, the reducer sorts the IDs in each completed product and combines exact coefficients under that key across words. For a single word with distinct generators and a numeric coefficient, each pairing yields a unique product when the frame supplies no extra identities. The reducer stores these equal-length records contiguously.
+The pairing recursion carries a sign and a sequence of 32-bit factor IDs. Each trace uses a contiguous buffer of gamma nodes. A branch temporarily unlinks the selected pair, applies any dummy-index substitution, and restores both before visiting the next partner. The factor table holds one GiNaC expression per distinct atom. For a sum of traces, the reducer maintains the factor IDs in sorted order as it descends. It probes the monomial table with that reusable buffer and copies a key when inserting a new monomial. For a single word with distinct generators and a numeric coefficient, each pairing yields a unique product when the frame supplies no extra identities. The reducer stores these equal-length records contiguously.
 
 On the collection path, each signed word contribution is classified once. Integer sums use checked machine arithmetic while they fit in a signed long. An overflow, rational contribution, or larger integer promotes that monomial’s accumulator to GiNaC for exact addition.
 

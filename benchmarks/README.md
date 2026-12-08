@@ -64,3 +64,16 @@ The [coefficient benchmark](dirac-form-coefficients-m3.csv) uses the compact mon
 | D = 2−2ε | 99.04 | 79.72 | 33.97 | 29.7% |
 
 The batch uses signed integer multipliers. Large and fractional coefficients exercise the exact fallback in the regression suite. The [repeated batch profile](profile-batch.md) compares identical inputs before and after this change.
+
+## Reusing the pairing workspace
+
+The [storage-reuse results](dirac-form-storage-m3.csv) contain two interleaved comparisons against the `a02f518` executable and serial FORM. All 15 fixtures matched symbolically in both runs. Other processes were using the M3 during measurement, and both controls took longer than in the earlier coefficient benchmark. Each row below compares five-run median wall times within the same run.
+
+| 8,192-term batch | Run | Previous Spinach, ms | Reused storage, ms | FORM, ms | Previous gap closed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Symbolic D | First | 126.69 | 84.10 | 44.89 | 52.1% |
+| Symbolic D | Repeat | 137.91 | 108.31 | 62.51 | 39.3% |
+| D = 2−2ε | First | 123.05 | 91.92 | 56.76 | 47.0% |
+| D = 2−2ε | Repeat | 128.00 | 100.67 | 56.40 | 38.2% |
+
+The repeat also records median child CPU time (user plus system) in the CSV. It fell from 114.18 to 83.84 ms in symbolic D and from 120.02 to 92.73 ms at D = 2−2ε. The [batch profile and allocation probe](profile-batch.md) measure the change in allocation traffic separately from the timed runs.

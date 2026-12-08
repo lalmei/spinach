@@ -112,7 +112,7 @@ def measure(cmd, cwd):
         if proc.returncode:
             raise RuntimeError(f"{cmd} exited with {proc.returncode}")
     rss = usage.ru_maxrss / (2**20 if sys.platform == "darwin" else 1024)
-    return time.perf_counter() - start, rss
+    return time.perf_counter() - start, rss, usage.ru_utime + usage.ru_stime
 
 
 def main():
@@ -130,7 +130,7 @@ def main():
         parser.error("samples and batch must be positive")
     root = Path(__file__).resolve().parents[1]
     build = args.build.resolve()
-    print("case,dimension,input_words,engine,median_ms,peak_MiB", flush=True)
+    print("case,dimension,input_words,engine,median_ms,peak_MiB,median_cpu_ms", flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         runner = work / "dirac_runner"
@@ -194,8 +194,10 @@ def main():
                             times[key].append(sample)
                 for key, samples in times.items():
                     wall = statistics.median(s[0] for s in samples) * 1000
+                    cpu = statistics.median(s[2] for s in samples) * 1000
+                    peak = max(s[1] for s in samples)
                     print(
-                        f"{name},{dim},{len(rows)},{key},{wall:.2f},{max(s[1] for s in samples):.1f}",
+                        f"{name},{dim},{len(rows)},{key},{wall:.2f},{peak:.1f},{cpu:.2f}",
                         flush=True,
                     )
 

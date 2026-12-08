@@ -31,6 +31,32 @@ No candidate stack inside the emitter included `GiNaC::operator+=`. The signed i
 
 In the repeated FORM profile, 1,427 of 2,561 main-thread samples (55.7%) were in execution. Compiling statements accounted for 779 samples (30.4%) and loading them for 323 (12.6%). Within execution, 746 of 1,427 samples were in `TraceN` (52.3%) and 544 were in `EndSort` (38.1%).
 
+## Reusable pairing storage
+
+The baseline was `a02f518`, which already accumulated small integer coefficients natively. Both native release builds ran the seeded 8,192-word symbolic-D workload. For this comparison the sampler attached after warmup. Storage rows count the outermost identifiable allocation, release, or copy routine below the recursive emitter, with each sample assigned to at most one row. Inlined copies are only visible when the compiler emits a recognizable copy routine.
+
+| Sampled path | Previous reducer | Reusable storage |
+| --- | ---: | ---: |
+| Pairing and collection / reducer | 1,375 / 2,068 (66.5%) | 1,059 / 2,020 (52.4%) |
+| Final conversion / reducer | 195 / 2,068 (9.4%) | 442 / 2,020 (21.9%) |
+| Allocation / recursion | 248 / 1,375 (18.0%) | 13 / 1,059 (1.2%) |
+| Release / recursion | 451 / 1,375 (32.8%) | 9 / 1,059 (0.8%) |
+| Memory copying / recursion | 106 / 1,375 (7.7%) | 129 / 1,059 (12.2%) |
+
+Together these storage paths fell from 805/1,375 (58.5%) to 151/1,059 (14.3%) of recursive samples. The largest identified direct call from the emitter in the candidate was pair-factor lookup with 329/1,059 samples (31.1%). Insertion into the product vector accounted for another 141/1,059 (13.3%). The insertion path can include copying, so its share overlaps the memory-copy row.
+
+An additional untimed macOS run interposed the throwing scalar C++ `operator new(size_t)` on the benchmark runner and its libraries. For one complete batch the baseline made 1,301,722 visible calls requesting 37,501,412 bytes; the candidate made 241,957 calls requesting 15,872,488 bytes. The counts include initialization and input parsing. Requested bytes accumulate over the lifetime of the process and differ from peak resident memory.
+
+The repeated FORM run recorded 2,512 main-thread samples. Execution accounted for 1,295 (51.6%), statement compilation for 900 (35.8%), and statement loading for 264 (10.5%). Within execution, 700 samples (54.1%) were in `TraceN` and 485 (37.5%) in `EndSort`.
+
+The allocation probe can be reproduced on macOS from the repository root after preparing the batch and runner as described below. `DYLD_INSERT_LIBRARIES` is set for just the untimed process.
+
+```sh
+c++ -std=c++17 -O2 -dynamiclib benchmarks/profile-batch-allocations.cpp \
+    -o "$work/probe.dylib"
+DYLD_INSERT_LIBRARIES="$work/probe.dylib" "$work/runner" "$work/batch" D time
+```
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.

@@ -26,7 +26,10 @@ void validate_label(const std::string &label, DiracKind kind) {
 
 // IDs encode the kind and label together. A momentum and index may have the
 // same spelling without participating in an Einstein contraction.
-using Word = std::vector<std::size_t>;
+struct GammaNode {
+  std::size_t id;
+  GammaNode *next;
+};
 
 // Factor IDs keep the pairing path and the monomial keys independent of
 // GiNaC's expression containers. Equal IDs commute inside a monomial.
@@ -120,15 +123,24 @@ public:
   // these fixed-width records contiguously and skip the hash table.
   void use_unique_pairings(std::size_t width) { unique_width_ = width; }
 
+  // Keep hashed keys sorted as the path grows. Save offsets, since the
+  // vector's iterators would become invalid when a deeper branch inserts.
+  std::size_t insert_factor(Monomial &path, FactorId factor) const {
+    auto at = unique_width_
+                  ? path.end()
+                  : std::lower_bound(path.begin(), path.end(), factor);
+    const std::size_t position = at - path.begin();
+    path.insert(at, factor);
+    return position;
+  }
+
   void append(const Monomial &path, const Contribution &coefficient) {
     if (unique_width_) {
       unique_factors_.insert(unique_factors_.end(), path.begin(), path.end());
       unique_coefficients_.push_back(coefficient.exact);
       return;
     }
-    Monomial key(path);
-    std::sort(key.begin(), key.end());
-    auto [it, added] = terms_.try_emplace(std::move(key), coefficient);
+    auto [it, added] = terms_.try_emplace(path, coefficient);
     if (!added)
       it->second.add(coefficient);
   }
@@ -217,7 +229,8 @@ public:
 
   void accumulate(const std::vector<GammaFactor> &input,
                   const GiNaC::ex &weight) {
-    Word word;
+    nodes_.clear();
+    nodes_.reserve(input.size());
 
     std::map<std::size_t, unsigned> index_counts;
     bool pending_gamma5 = false;
@@ -242,14 +255,15 @@ public:
       if (is_index(id) && ++index_counts[id] > 2)
         throw std::invalid_argument("Lorentz index occurs more than twice: " +
                                     factor.label);
-      word.push_back(id);
+      nodes_.push_back({id, nullptr});
     }
     if (pending_gamma5)
       throw std::invalid_argument(
           "unpaired gamma5 requires a different dimensional prescription");
-    if (weight.is_zero() || word.size() % 2)
+    if (weight.is_zero() || nodes_.size() % 2)
       return;
-    Monomial product;
+    product_.clear();
+    product_.reserve(1 + nodes_.size() / 2);
     GiNaC::ex coefficient = sign * 4;
     GiNaC::ex base = weight;
     if (GiNaC::is_a<GiNaC::numeric>(base)) {
@@ -263,11 +277,14 @@ public:
       }
     }
     if (!base.is_equal(1))
-      product.push_back(sum_.intern(base));
-    if (single_word_ && !word.empty() && frame_products_.empty() &&
-        product.empty() && word.size() == ids_.size())
-      sum_.use_unique_pairings(word.size() / 2);
-    emit(word, false, product, Contribution(coefficient),
+      product_.push_back(sum_.intern(base));
+    if (single_word_ && !nodes_.empty() && frame_products_.empty() &&
+        product_.empty() && nodes_.size() == ids_.size())
+      sum_.use_unique_pairings(nodes_.size() / 2);
+    for (std::size_t i = 1; i < nodes_.size(); ++i)
+      nodes_[i - 1].next = &nodes_[i];
+    GammaNode sentinel{0, nodes_.empty() ? nullptr : nodes_.data()};
+    emit(sentinel, false, Contribution(coefficient),
          Contribution(-coefficient));
   }
 
@@ -301,62 +318,81 @@ private:
     return id;
   }
 
-  void emit(const Word &word, bool negative, Monomial &product,
+  // Nodes remain in one contiguous allocation throughout reduction. A branch
+  // unlinks its pair and restores the links and any dummy substitution on
+  // return.
+  void emit(GammaNode &before, bool negative,
             const Contribution &positive_weight,
             const Contribution &negative_weight) {
-    if (word.empty()) {
-      sum_.append(product, negative ? negative_weight : positive_weight);
+    GammaNode *first = before.next;
+    if (!first) {
+      sum_.append(product_, negative ? negative_weight : positive_weight);
       return;
     }
-    const auto descend = [&](const Word &rest, FactorId factor, bool reverse) {
+    const auto descend = [&](GammaNode &head, FactorId factor, bool reverse) {
       if (factor == zero)
         return;
+      const auto position =
+          factor > minus_one ? sum_.insert_factor(product_, factor) : 0;
+      emit(head, negative ^ reverse ^ (factor == minus_one), positive_weight,
+           negative_weight);
       if (factor > minus_one)
-        product.push_back(factor);
-      emit(rest, negative ^ reverse ^ (factor == minus_one), product,
-           positive_weight, negative_weight);
-      if (factor > minus_one)
-        product.pop_back();
+        product_.erase(product_.begin() + position);
     };
-    // Remove adjacent equal factors, or gamma_mu X gamma^mu with X a
-    // single vector/gamma. These shorten the word without branching.
-    for (std::size_t i = 0; i + 1 < word.size(); ++i) {
-      if (word[i] == word[i + 1]) {
-        Word rest = word;
-        rest.erase(rest.begin() + i, rest.begin() + i + 2);
-        descend(rest, pair_factor(word[i], word[i]), false);
+
+    for (auto *prev = &before; prev->next && prev->next->next;
+         prev = prev->next) {
+      auto *left = prev->next;
+      auto *middle = left->next;
+      if (left->id == middle->id) {
+        prev->next = middle->next;
+        descend(before, pair_factor(left->id, left->id), false);
+        prev->next = left;
         return;
       }
-      if (i + 2 < word.size() && is_index(word[i]) && word[i] == word[i + 2]) {
-        Word rest = word;
-        rest[i] = rest[i + 1];
-        rest.erase(rest.begin() + i + 1, rest.begin() + i + 3);
-        descend(rest, sum_.intern(2 - dimension_), false);
+      auto *right = middle->next;
+      if (right && is_index(left->id) && left->id == right->id) {
+        // gamma_mu X gamma^mu leaves only X in this part of the chain.
+        prev->next = middle;
+        middle->next = right->next;
+        descend(before, sum_.intern(2 - dimension_), false);
+        middle->next = right;
+        prev->next = left;
         return;
       }
     }
 
-    for (std::size_t j = 1; j < word.size(); ++j) {
-      Word rest(word.begin() + 1, word.end());
-      rest.erase(rest.begin() + j - 1);
-      const auto a = word.front(), b = word[j];
-      // Consume a dummy index immediately: g(mu,b) gamma_mu -> gamma_b.
-      // The identical-index pair is a closed metric loop and contributes D.
-      auto replace = [&](std::size_t from, std::size_t to) {
-        if (from == to || !is_index(from))
-          return false;
-        auto it = std::find(rest.begin(), rest.end(), from);
-        if (it == rest.end())
-          return false;
-        *it = to;
-        return true;
-      };
-      const auto coefficient =
-          replace(a, b) || replace(b, a) ? one : pair_factor(a, b);
-      descend(rest, coefficient, j % 2 == 0);
+    bool reverse = false;
+    for (auto *prev = first; prev->next; prev = prev->next) {
+      auto *partner = prev->next;
+      prev->next = partner->next;
+      // The first generator serves as sentinel for the shorter chain.
+      auto a = first->id, b = partner->id;
+      GammaNode *substituted = nullptr;
+      if (a != b && (is_index(a) || is_index(b))) {
+        for (auto *node = first->next; node; node = node->next) {
+          if ((node->id == a && is_index(a)) ||
+              (node->id == b && is_index(b))) {
+            substituted = node;
+            break;
+          }
+        }
+      }
+      if (substituted) {
+        const auto original = substituted->id;
+        substituted->id = original == a ? b : a;
+        descend(*first, one, reverse);
+        substituted->id = original;
+      } else {
+        descend(*first, pair_factor(a, b), reverse);
+      }
+      prev->next = partner;
+      reverse = !reverse;
     }
   }
 
+  std::vector<GammaNode> nodes_;
+  Monomial product_;
   std::map<std::pair<std::string, std::string>, int> frame_products_;
   GiNaC::ex dimension_;
   bool single_word_;
