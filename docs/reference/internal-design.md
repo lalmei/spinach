@@ -75,6 +75,12 @@ Leaf simplification handles local bracket, invariant, chain, massive-object, and
 
 Chains use interned symbols with structured payloads rather than opaque pipe strings. The simplifier canonicalizes endpoints on empty chains and preserves the order of inserted chains. The explicit massless chain expansion walks the labels in order and alternates bracket types. For an even slash trace, the same construction closes the cycle at its first label and sums both chiralities.
 
+## Closed Dirac traces
+
+The pairing recursion carries a sign and a sequence of 32-bit factor IDs. The factor table holds one GiNaC expression per distinct atom. For a sum of traces, the reducer sorts the IDs in each completed product and combines exact coefficients under that key across words. For a single word with distinct generators and a numeric coefficient, each pairing yields a unique product when the frame supplies no extra identities. The reducer stores these equal-length records contiguously.
+
+After tracing, the reducer constructs the public GiNaC sum from the surviving products. Composite dimension expressions and symbolic weights use full algebraic expansion at this boundary. The [Dirac trace reference](dirac.md) gives the dimension and gamma-five conventions.
+
 ## Why not custom GiNaC classes yet?
 
 Custom GiNaC classes may become useful once Spinach needs richer printing, structured spinor chains, or metadata-carrying expressions. The first implementation avoids that complexity because the immediate goal is a stable build, a small public API, and regression-tested local simplification.

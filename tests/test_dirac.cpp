@@ -58,6 +58,19 @@ int main() {
   require_equal(trace({l, l, l, l, l, l, l, l, l, l, l, l}),
                 4 * GiNaC::pow(l2, 6));
 
+  // Distinct input words can produce the same tensor monomial. Preserve a
+  // small exact residual after combining large weights across their traces.
+  const auto large = GiNaC::pow(GiNaC::numeric(2), 100);
+  const auto third = GiNaC::numeric(1, 3);
+  require_equal(
+      reduce_dirac_sum({{large * m, {l, q}}, {(third - large) * m, {q, l}}}, D),
+      4 * third * m * lq);
+  // The outside coefficient and the index dimension may both expand and
+  // combine with a generated tensor factor when materialized.
+  require_equal(
+      reduce_dirac_sum({{(m + lq) * lq, {mu, mu, l, q}}}, 2 - 2 * eps),
+      4 * (2 - 2 * eps) * (m + lq) * lq * lq);
+
   // Expand tr[gamma_mu (l/ + m) gamma_nu (l/ + q/ + m)] by linearity.
   const auto momentum_tensor =
       4 * (2 * indexed_momentum("l", "mu") * indexed_momentum("l", "nu") +

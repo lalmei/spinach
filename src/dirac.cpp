@@ -3,10 +3,13 @@
 #include <spinach/tensor.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <map>
 #include <set>
 #include <stdexcept>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 
 namespace spinach {
@@ -24,9 +27,131 @@ void validate_label(const std::string &label, DiracKind kind) {
 // same spelling without participating in an Einstein contraction.
 using Word = std::vector<std::size_t>;
 
+// Factor IDs keep the pairing path and the monomial keys independent of
+// GiNaC's expression containers. Equal IDs commute inside a monomial.
+using FactorId = std::uint32_t;
+using Monomial = std::vector<FactorId>;
+constexpr FactorId zero = 0, one = 1, minus_one = 2;
+
+struct MonomialHash {
+  std::size_t operator()(const Monomial &factors) const noexcept {
+    std::size_t hash = 0;
+    for (auto id : factors)
+      hash = hash * 1000003 + id;
+    return hash;
+  }
+};
+
+class MonomialSum {
+public:
+  FactorId intern(const GiNaC::ex &atom) {
+    if (atom.is_zero())
+      return zero;
+    if (atom.is_equal(1))
+      return one;
+    if (atom.is_equal(-1))
+      return minus_one;
+    if (atoms_.size() >= std::numeric_limits<FactorId>::max())
+      throw std::length_error("too many distinct Dirac factors");
+    auto [it, added] = ids_.try_emplace(atom, atoms_.size());
+    if (added) {
+      atoms_.push_back(atom);
+      if (!GiNaC::is_a<GiNaC::symbol>(atom))
+        expand_output_ = true;
+    }
+    return it->second;
+  }
+
+  // For one word of distinct generators, every perfect matching gives
+  // a distinct monomial. Its pairing factors have unit exponent. Store
+  // these fixed-width records contiguously and skip the hash table.
+  void use_unique_pairings(std::size_t width) { unique_width_ = width; }
+
+  void append(const Monomial &path, const GiNaC::ex &coefficient) {
+    if (unique_width_) {
+      unique_factors_.insert(unique_factors_.end(), path.begin(), path.end());
+      unique_coefficients_.push_back(coefficient);
+      return;
+    }
+    Monomial key(path);
+    std::sort(key.begin(), key.end());
+    auto [it, added] = terms_.try_emplace(std::move(key), coefficient);
+    if (!added)
+      it->second += coefficient;
+  }
+
+  GiNaC::ex finish() const {
+    GiNaC::epvector terms;
+    terms.reserve(terms_.size() + unique_coefficients_.size());
+    GiNaC::ex constant = 0;
+    const GiNaC::ex unit = 1;
+    if (unique_width_) {
+      auto id = unique_factors_.begin();
+      for (const auto &weight : unique_coefficients_) {
+        GiNaC::epvector factors;
+        factors.reserve(unique_width_);
+        for (std::size_t j = 0; j < unique_width_; ++j)
+          factors.emplace_back(atoms_[*id++], unit);
+        terms.emplace_back(GiNaC::dynallocate<GiNaC::mul>(std::move(factors)),
+                           weight);
+      }
+      return GiNaC::dynallocate<GiNaC::add>(std::move(terms), constant);
+    }
+    GiNaC::exvector general;
+    if (expand_output_)
+      general.reserve(terms_.size() + 1);
+    for (const auto &[key, coefficient] : terms_) {
+      if (coefficient.is_zero())
+        continue;
+      if (key.empty()) {
+        constant += coefficient;
+        continue;
+      }
+      if (expand_output_) {
+        // Calling code may supply a composite dimension or scalar weight.
+        GiNaC::exvector product;
+        product.reserve(key.size() + 1);
+        for (auto id : key)
+          product.push_back(atoms_[id]);
+        product.push_back(coefficient);
+        general.emplace_back(GiNaC::dynallocate<GiNaC::mul>(product));
+      } else {
+        GiNaC::epvector factors;
+        factors.reserve(key.size());
+        for (auto i = key.begin(); i != key.end();) {
+          auto end =
+              std::find_if(i + 1, key.end(), [&](auto id) { return id != *i; });
+          factors.emplace_back(
+              atoms_[*i], end - i == 1
+                              ? unit
+                              : GiNaC::ex(static_cast<unsigned long>(end - i)));
+          i = end;
+        }
+        terms.emplace_back(GiNaC::dynallocate<GiNaC::mul>(std::move(factors)),
+                           coefficient);
+      }
+    }
+    if (expand_output_) {
+      general.push_back(constant);
+      return GiNaC::ex(GiNaC::dynallocate<GiNaC::add>(general)).expand();
+    }
+    return GiNaC::dynallocate<GiNaC::add>(std::move(terms), constant);
+  }
+
+private:
+  std::vector<GiNaC::ex> atoms_{0, 1, -1};
+  std::map<GiNaC::ex, FactorId, GiNaC::ex_is_less> ids_;
+  std::unordered_map<Monomial, GiNaC::ex, MonomialHash> terms_;
+  bool expand_output_ = false;
+  std::size_t unique_width_ = 0;
+  Monomial unique_factors_;
+  GiNaC::exvector unique_coefficients_;
+};
+
 class Trace {
 public:
-  explicit Trace(const GiNaC::ex &dimension) : dimension_(dimension) {}
+  explicit Trace(const GiNaC::ex &dimension, bool single_word = true)
+      : dimension_(dimension), single_word_(single_word) {}
 
   void set_frame(const std::array<std::string, 4> &frame) {
     for (std::size_t i = 0; i < frame.size(); ++i)
@@ -36,10 +161,10 @@ public:
       }
   }
 
-  GiNaC::ex evaluate(const std::vector<GammaFactor> &input,
-                     bool validate_only = false) {
+  void accumulate(const std::vector<GammaFactor> &input,
+                  const GiNaC::ex &weight) {
     Word word;
-    std::map<std::pair<DiracKind, std::string>, std::size_t> ids;
+
     std::map<std::size_t, unsigned> index_counts;
     bool pending_gamma5 = false;
     int sign = 1;
@@ -55,7 +180,7 @@ public:
       validate_label(factor.label, factor.kind);
       if (pending_gamma5)
         sign = -sign;
-      const auto [it, inserted] = ids.emplace(
+      const auto [it, inserted] = ids_.emplace(
           std::make_pair(factor.kind, factor.label), factors_.size());
       if (inserted)
         factors_.push_back(factor);
@@ -68,23 +193,37 @@ public:
     if (pending_gamma5)
       throw std::invalid_argument(
           "unpaired gamma5 requires a different dimensional prescription");
-    if (validate_only || word.size() % 2)
-      return 0;
-    // Keep a single product along the current pairing path. The first slot
-    // carries tr(1) and the sign of the completed permutation.
-    GiNaC::exvector product{4}, terms;
-    product.reserve(1 + word.size() / 2);
-    emit(word, sign, product, terms);
-    // A caller-supplied dimension, or a (2-D) contraction, can be a sum.
-    return GiNaC::ex(GiNaC::add(std::move(terms))).expand();
+    if (weight.is_zero() || word.size() % 2)
+      return;
+    Monomial product;
+    GiNaC::ex coefficient = sign * 4;
+    GiNaC::ex base = weight;
+    if (GiNaC::is_a<GiNaC::numeric>(base)) {
+      coefficient *= base;
+      base = 1;
+    } else if (GiNaC::is_a<GiNaC::mul>(base)) {
+      const auto last = base.op(base.nops() - 1);
+      if (GiNaC::is_a<GiNaC::numeric>(last)) {
+        coefficient *= last;
+        base /= last;
+      }
+    }
+    if (!base.is_equal(1))
+      product.push_back(sum_.intern(base));
+    if (single_word_ && !word.empty() && frame_products_.empty() &&
+        product.empty() && word.size() == ids_.size())
+      sum_.use_unique_pairings(word.size() / 2);
+    emit(word, false, product, coefficient, -coefficient);
   }
+
+  GiNaC::ex finish() const { return sum_.finish(); }
 
 private:
   bool is_index(std::size_t id) const {
     return factors_[id].kind == DiracKind::Index;
   }
 
-  GiNaC::ex pair_factor(std::size_t a, std::size_t b) {
+  FactorId pair_factor(std::size_t a, std::size_t b) {
     auto key = std::minmax(a, b);
     const auto found = pairs_.find(key);
     if (found != pairs_.end())
@@ -102,25 +241,27 @@ private:
     } else
       value = is_index(a) ? indexed_momentum(second, first)
                           : indexed_momentum(first, second);
-    pairs_.emplace(key, value);
-    return value;
+    auto id = sum_.intern(value);
+    pairs_.emplace(key, id);
+    return id;
   }
 
-  void emit(const Word &word, int sign, GiNaC::exvector &product,
-            GiNaC::exvector &terms) {
+  void emit(const Word &word, bool negative, Monomial &product,
+            const GiNaC::ex &positive_weight,
+            const GiNaC::ex &negative_weight) {
     if (word.empty()) {
-      product.front() = sign > 0 ? 4 : -4;
-      terms.emplace_back(GiNaC::mul(product));
+      sum_.append(product, negative ? negative_weight : positive_weight);
       return;
     }
-
-    const auto descend = [&](const Word &rest, const GiNaC::ex &factor,
-                             int branch_sign) {
-      if (factor.is_zero())
+    const auto descend = [&](const Word &rest, FactorId factor, bool reverse) {
+      if (factor == zero)
         return;
-      product.push_back(factor);
-      emit(rest, branch_sign, product, terms);
-      product.pop_back();
+      if (factor > minus_one)
+        product.push_back(factor);
+      emit(rest, negative ^ reverse ^ (factor == minus_one), product,
+           positive_weight, negative_weight);
+      if (factor > minus_one)
+        product.pop_back();
     };
     // Remove adjacent equal factors, or gamma_mu X gamma^mu with X a
     // single vector/gamma. These shorten the word without branching.
@@ -128,14 +269,14 @@ private:
       if (word[i] == word[i + 1]) {
         Word rest = word;
         rest.erase(rest.begin() + i, rest.begin() + i + 2);
-        descend(rest, pair_factor(word[i], word[i]), sign);
+        descend(rest, pair_factor(word[i], word[i]), false);
         return;
       }
       if (i + 2 < word.size() && is_index(word[i]) && word[i] == word[i + 2]) {
         Word rest = word;
         rest[i] = rest[i + 1];
         rest.erase(rest.begin() + i + 1, rest.begin() + i + 3);
-        descend(rest, 2 - dimension_, sign);
+        descend(rest, sum_.intern(2 - dimension_), false);
         return;
       }
     }
@@ -156,15 +297,18 @@ private:
         return true;
       };
       const auto coefficient =
-          replace(a, b) || replace(b, a) ? GiNaC::ex(1) : pair_factor(a, b);
-      descend(rest, coefficient, j % 2 ? sign : -sign);
+          replace(a, b) || replace(b, a) ? one : pair_factor(a, b);
+      descend(rest, coefficient, j % 2 == 0);
     }
   }
 
   std::map<std::pair<std::string, std::string>, int> frame_products_;
   GiNaC::ex dimension_;
+  bool single_word_;
   std::vector<GammaFactor> factors_;
-  std::map<std::pair<std::size_t, std::size_t>, GiNaC::ex> pairs_;
+  std::map<std::pair<std::size_t, std::size_t>, FactorId> pairs_;
+  std::map<std::pair<DiracKind, std::string>, std::size_t> ids_;
+  MonomialSum sum_;
 };
 
 } // namespace
@@ -178,7 +322,9 @@ GiNaC::ex indexed_momentum(const std::string &momentum,
 
 GiNaC::ex reduce_dirac_trace(const std::vector<GammaFactor> &word,
                              const GiNaC::ex &dimension) {
-  return Trace(dimension).evaluate(word);
+  Trace trace(dimension);
+  trace.accumulate(word, 1);
+  return trace.finish();
 }
 
 namespace {
@@ -195,10 +341,9 @@ void validate_frame(const std::array<std::string, 4> &frame) {
   }
 }
 
-GiNaC::ex evaluate_hv(const std::vector<GammaFactor> &word,
-                      const GiNaC::ex &dimension,
-                      const std::array<std::string, 4> &frame,
-                      bool validate_only) {
+void accumulate_hv(Trace &trace, const std::vector<GammaFactor> &word,
+                   const std::array<std::string, 4> &frame,
+                   const GiNaC::ex &weight) {
   // In HV gamma5 squares to one. Remove adjacent pairs before introducing
   // the four physical frame slashes for each remaining insertion.
   std::vector<GammaFactor> compact;
@@ -225,9 +370,7 @@ GiNaC::ex evaluate_hv(const std::vector<GammaFactor> &word,
       expanded.push_back({DiracKind::Slash, axis});
     }
   }
-  Trace trace(dimension);
-  trace.set_frame(frame);
-  return (phase * trace.evaluate(expanded, validate_only)).expand();
+  trace.accumulate(expanded, phase * weight);
 }
 
 } // namespace
@@ -236,7 +379,10 @@ GiNaC::ex reduce_dirac_trace_hv(const std::vector<GammaFactor> &word,
                                 const GiNaC::ex &dimension,
                                 const std::array<std::string, 4> &frame) {
   validate_frame(frame);
-  return evaluate_hv(word, dimension, frame, false);
+  Trace trace(dimension);
+  trace.set_frame(frame);
+  accumulate_hv(trace, word, frame, 1);
+  return trace.finish();
 }
 
 GiNaC::ex
@@ -261,18 +407,17 @@ reduce_dirac_sum(std::vector<WeightedTrace> terms, const GiNaC::ex &dimension,
     if (!added)
       it->second += term.coefficient;
   }
-  GiNaC::exvector reduced;
-  reduced.reserve(collected.size());
+  Trace trace(dimension, collected.size() == 1);
+  if (hv_frame)
+    trace.set_frame(*hv_frame);
   for (const auto &[word, coefficient] : collected) {
     const auto weight = coefficient.expand();
-    const bool cancelled = weight.is_zero();
-    const auto trace = hv_frame
-                           ? evaluate_hv(word, dimension, *hv_frame, cancelled)
-                           : Trace(dimension).evaluate(word, cancelled);
-    if (!cancelled)
-      reduced.push_back(weight * trace);
+    if (hv_frame)
+      accumulate_hv(trace, word, *hv_frame, weight);
+    else
+      trace.accumulate(word, weight);
   }
-  return GiNaC::ex(GiNaC::add(std::move(reduced))).expand();
+  return trace.finish();
 }
 
 } // namespace spinach

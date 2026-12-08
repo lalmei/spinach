@@ -10,11 +10,7 @@
 
 using namespace spinach;
 
-int main(int argc, char **argv) {
-  if (argc != 4) {
-    std::cerr << "usage: dirac_runner input D|eps time|verify\n";
-    return 2;
-  }
+static void run_batch(char **argv) {
   GiNaC::symbol D("D"), eps("eps"), mass("m");
   const GiNaC::ex dimension =
       std::string(argv[2]) == "eps" ? GiNaC::ex(2 - 2 * eps) : GiNaC::ex(D);
@@ -79,4 +75,16 @@ int main(int argc, char **argv) {
     else
       print_term(sum);
   }
+}
+
+int main(int argc, char **argv) {
+  if (argc != 4 && argc != 5) {
+    std::cerr << "usage: dirac_runner input D|eps time|verify [iterations]\n";
+    return 2;
+  }
+  const int iterations = argc == 5 ? std::stoi(argv[4]) : 1;
+  if (iterations < 1)
+    return 2;
+  for (int i = 0; i < iterations; ++i)
+    run_batch(argv);
 }

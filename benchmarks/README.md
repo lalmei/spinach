@@ -41,3 +41,15 @@ The [flat-emission run](dirac-form-flat-m3.csv) uses the same fixtures and metho
 | 8,192 words, D = 2−2ε | 488.78 | 343.47 | 34.81 |
 
 On the twelve-slash case, direct emission removed 38.16 ms from the previous 45.84 ms difference against FORM (83.2%). The peak resident footprint fell from 9.8 to 8.0 MiB. The [sampling profiles](profile-slashes.md) show how the time distribution changed inside each engine.
+
+## Native monomial collection
+
+The [native monomial run](dirac-form-native-m3.csv) compares this implementation against the direct-emission executable from `3c64923` and serial FORM 5.0.2. Each of the 15 native results had a zero symbolic difference against FORM.
+
+| Workload | Direct emission, ms | Native collection, ms | FORM, ms | Previous gap closed |
+| --- | ---: | ---: | ---: | ---: |
+| 12 distinct slashes | 14.80 | 11.83 | 7.43 | 40.3% |
+| 8,192 words, symbolic D | 284.80 | 93.61 | 28.61 | 74.6% |
+| 8,192 words, D = 2−2ε | 338.37 | 95.21 | 33.20 | 79.7% |
+
+The gap closed is the Spinach time saved divided by the previous Spinach time minus the FORM time in the same run. See the [twelve-slash profile](profile-slashes.md) and [symbolic-D batch profile](profile-batch.md) for the before-and-after sampling results.

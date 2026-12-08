@@ -33,6 +33,21 @@ The repeat on the same M3 and FORM 5.0.2 used the same fixture, profiler, interv
 
 Final expansion fell from 62.8% to 5.3% of samples inside the reducer. Product creation and assembly of the final sum now account for most of that scope. Of the 1,295 emission samples, 490 entered GiNaC through its vector-of-factors `mul` constructor and 459 through `ex::construct_from_basic`. The sampled call paths measure shares within each build. Use the matched wall times to quantify the absolute gap to FORM.
 
+## Compact native monomials
+
+The next release-build sample used 650 reductions of the same trace and the same three-second window. All 10,395 monomials survive. GiNaC must materialize every product for the expanded public result.
+
+| Engine and denominator | Call path | Samples | Share |
+| --- | --- | ---: | ---: |
+| Spinach, 2,261 inside `reduce_dirac_trace` | `Trace::finish`, materializing the expanded GiNaC result | 1,900 | 84.0% |
+| | `Trace::accumulate`, pairing and accumulating native monomials | 355 | 15.7% |
+| | Other | 6 | 0.3% |
+| FORM, 2,237 inside `DoExecute` | `TraceN`, including normalization | 1,711 | 76.5% |
+| | `EndSort` | 516 | 23.1% |
+| | Other | 10 | 0.4% |
+
+Within the 1,900 materialization samples, 720 entered GiNaC through the product constructor, 542 through `ex::construct_from_basic`, and 491 through the sum constructor. These disjoint entry paths accounted for 92.3% of the sampled materialization time. The previous implementation built each GiNaC product during emission. The new implementation performs that work at the output boundary, which now dominates this trace. The elapsed-time comparison in the [benchmark results](README.md) measures the overall effect.
+
 ## Reproduce on macOS
 
 From the repository root, with a release library in `build-dirac` and serial FORM on `PATH`, run these commands one profile at a time.
@@ -41,7 +56,7 @@ From the repository root, with a release library in `build-dirac` and serial FOR
 c++ -std=c++17 -O3 -g benchmarks/profile_slashes.cpp -Iinclude \
     -Lbuild-dirac -Wl,-rpath,"$PWD/build-dirac" -lspinach \
     $(pkg-config --libs --cflags ginac) -o /tmp/profile_slashes
-/tmp/profile_slashes 500 &
+/tmp/profile_slashes 650 &
 pid=$!
 sleep 0.12
 sample "$pid" 3 1 -file /tmp/spinach-slashes.sample
