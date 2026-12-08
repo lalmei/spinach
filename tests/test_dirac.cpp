@@ -98,6 +98,21 @@ int main() {
       reduce_dirac_sum({{(m + lq) * lq, {mu, mu, l, q}}}, 2 - 2 * eps),
       4 * (2 - 2 * eps) * (m + lq) * lq * lq);
 
+  // Grow one batch past the direct-lookup prefix. Each off-shell momentum
+  // pairs with two different generators, in both orders across words.
+  std::vector<WeightedTrace> many_labels;
+  GiNaC::ex many_labels_expected = 0;
+  for (int i = 0; i < 80; ++i) {
+    const auto label = "z" + std::to_string(i);
+    const GammaFactor z{DiracKind::Slash, label};
+    many_labels.push_back({2, {l, z}});
+    many_labels.push_back({-1, {z, l}});
+    many_labels.push_back({1, {q, z}});
+    many_labels_expected += 4 * (dot("l", label) + dot("q", label));
+  }
+  require_equal(reduce_dirac_sum(std::move(many_labels), D),
+                many_labels_expected);
+
   // Expand tr[gamma_mu (l/ + m) gamma_nu (l/ + q/ + m)] by linearity.
   const auto momentum_tensor =
       4 * (2 * indexed_momentum("l", "mu") * indexed_momentum("l", "nu") +

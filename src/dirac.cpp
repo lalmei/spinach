@@ -36,6 +36,8 @@ struct GammaNode {
 using FactorId = std::uint32_t;
 using Monomial = std::vector<FactorId>;
 constexpr FactorId zero = 0, one = 1, minus_one = 2;
+// MonomialSum::intern reserves this value by checking the atom count.
+constexpr FactorId uncached = std::numeric_limits<FactorId>::max();
 
 struct MonomialHash {
   std::size_t operator()(const Monomial &factors) const noexcept {
@@ -262,6 +264,10 @@ public:
           "unpaired gamma5 requires a different dimensional prescription");
     if (weight.is_zero() || nodes_.size() % 2)
       return;
+    // Generator IDs persist across words in a batch. A fixed stride keeps
+    // existing slots valid when later words introduce additional generators.
+    const auto rows = std::min(factors_.size(), dense_pair_width);
+    dense_pairs_.resize(rows * dense_pair_width, uncached);
     product_.clear();
     product_.reserve(1 + nodes_.size() / 2);
     GiNaC::ex coefficient = sign * 4;
@@ -296,10 +302,25 @@ private:
   }
 
   FactorId pair_factor(std::size_t a, std::size_t b) {
-    auto key = std::minmax(a, b);
-    const auto found = pairs_.find(key);
-    if (found != pairs_.end())
-      return found->second;
+    if (a >= dense_pair_width || b >= dense_pair_width)
+      return sparse_pair_factor(a, b);
+    auto &slot = dense_pairs_[a * dense_pair_width + b];
+    if (slot == uncached) {
+      slot = make_pair_factor(a, b);
+      dense_pairs_[b * dense_pair_width + a] = slot;
+    }
+    return slot;
+  }
+
+  FactorId sparse_pair_factor(std::size_t a, std::size_t b) {
+    const auto key = std::minmax(a, b);
+    auto [it, added] = sparse_pairs_.try_emplace(key, uncached);
+    if (added)
+      it->second = make_pair_factor(a, b);
+    return it->second;
+  }
+
+  FactorId make_pair_factor(std::size_t a, std::size_t b) {
     const auto &first = factors_[a].label;
     const auto &second = factors_[b].label;
     const auto labels = std::minmax(first, second);
@@ -313,9 +334,7 @@ private:
     } else
       value = is_index(a) ? indexed_momentum(second, first)
                           : indexed_momentum(first, second);
-    auto id = sum_.intern(value);
-    pairs_.emplace(key, id);
-    return id;
+    return sum_.intern(value);
   }
 
   // Nodes remain in one contiguous allocation throughout reduction. A branch
@@ -355,7 +374,9 @@ private:
         // gamma_mu X gamma^mu leaves only X in this part of the chain.
         prev->next = middle;
         middle->next = right->next;
-        descend(before, sum_.intern(2 - dimension_), false);
+        if (sandwich_factor_ == uncached)
+          sandwich_factor_ = sum_.intern(2 - dimension_);
+        descend(before, sandwich_factor_, false);
         middle->next = right;
         prev->next = left;
         return;
@@ -397,7 +418,18 @@ private:
   GiNaC::ex dimension_;
   bool single_word_;
   std::vector<GammaFactor> factors_;
-  std::map<std::pair<std::size_t, std::size_t>, FactorId> pairs_;
+  // The first 32 generator IDs use at most 4 KiB for symmetric direct
+  // lookup. Beyond that prefix only encountered pairs consume storage.
+  static constexpr std::size_t dense_pair_width = 32;
+  std::vector<FactorId> dense_pairs_;
+  using GeneratorPair = std::pair<std::size_t, std::size_t>;
+  struct PairHash {
+    std::size_t operator()(const GeneratorPair &pair) const noexcept {
+      return pair.first * 1000003 + pair.second;
+    }
+  };
+  std::unordered_map<GeneratorPair, FactorId, PairHash> sparse_pairs_;
+  FactorId sandwich_factor_ = uncached;
   std::map<std::pair<DiracKind, std::string>, std::size_t> ids_;
   MonomialSum sum_;
 };

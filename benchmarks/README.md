@@ -77,3 +77,16 @@ The [storage-reuse results](dirac-form-storage-m3.csv) contain two interleaved c
 | D = 2−2ε | Repeat | 128.00 | 100.67 | 56.40 | 38.2% |
 
 The repeat also records median child CPU time (user plus system) in the CSV. It fell from 114.18 to 83.84 ms in symbolic D and from 120.02 to 92.73 ms at D = 2−2ε. The [batch profile and allocation probe](profile-batch.md) measure the change in allocation traffic separately from the timed runs.
+
+## Pair-factor lookup
+
+The [pair lookup results](dirac-form-pair-lookup-m3.csv) compare the indexed cache and the cached sandwich contraction factor with the previous `e315bad` executable and serial FORM. Both runs checked exact symbolic agreement for all 15 fixtures. Each reported time is the median of five interleaved measurements on a shared M3. Gap closure uses the previous Spinach and FORM times from that same run.
+
+| Batch dimension | Run | Previous Spinach, ms | New Spinach, ms | FORM, ms | Wall-time gap closed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Symbolic D | First | 74.49 | 64.43 | 43.94 | 32.9% |
+| Symbolic D | Repeat | 84.29 | 75.53 | 46.51 | 23.2% |
+| D = 2−2ε | First | 84.16 | 72.99 | 51.92 | 34.6% |
+| D = 2−2ε | Repeat | 139.24 | 98.94 | 68.78 | 57.2% |
+
+The [batch profile](profile-batch.md) records the lookup call counts and sampled cost. The mixed batch uses eight generator labels and exercises the direct table. A separate regression covers larger ID sets and reversed pairs in the sparse fallback.

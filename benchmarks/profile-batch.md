@@ -57,6 +57,23 @@ c++ -std=c++17 -O2 -dynamiclib benchmarks/profile-batch-allocations.cpp \
 DYLD_INSERT_LIBRARIES="$work/probe.dylib" "$work/runner" "$work/batch" D time
 ```
 
+## Pair-factor lookup
+
+The baseline was `e315bad`. The candidate uses a direct table for small generator IDs and a sparse fallback. The input, compiler settings, and sampling interval were the same in both runs.
+
+| Sampled path | Previous pair cache | Direct table |
+| --- | ---: | ---: |
+| Batch reducer / main thread | 1,891 / 2,234 (84.6%) | 1,869 / 2,213 (84.5%) |
+| Pairing and collection / reducer | 942 / 1,891 (49.8%) | 707 / 1,869 (37.8%) |
+| Direct entry to `pair_factor` / pairing and collection | 306 / 942 (32.5%) | 56 / 707 (7.9%) |
+| Final conversion / reducer | 510 / 1,891 (27.0%) | 471 / 1,869 (25.2%) |
+
+An untimed baseline run counted one request at each call to `pair_factor` and one miss whenever the map lacked the pair. There were 646,151 requests, including 646,128 hits (99.996%) and 23 misses. An independent untimed count on the candidate found the same request and miss totals, with all requests served by the direct table. The release disassembly still shows both emitter call sites calling the candidate's `pair_factor` symbol. The sampled share in that function fell from 16.2% to 3.0% of reducer samples. These inclusive samples cover both hit and miss handling. The counters establish their frequencies.
+
+In the candidate emitter, 142/707 samples (20.1%) entered product-vector insertion directly and 91/707 (12.9%) entered `memmove` directly. Inlining folds parts of product maintenance and pairing into the emitter itself. These percentages describe the source paths visible in the stacks. The interleaved benchmark gives the elapsed-time comparison.
+
+In serial FORM, execution accounted for 1,314/2,505 main-thread samples (52.5%), statement compilation for 861 (34.4%), and loading for 308 (12.3%). Within execution, 686/1,314 samples included `TraceN` (52.2%) and 469 included `EndSort` (35.7%).
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.
