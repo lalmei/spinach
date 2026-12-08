@@ -208,3 +208,16 @@ wait "$pid"
 ```
 
 For the baseline profile, link the same driver to the saved release library from `3c64923`. The recorded baseline used 24 batch repetitions, which covered the full sampling interval.
+
+## Hash grouping of identical words
+
+The seeded 8,192-term symbolic-D batch contains 4,943 distinct ordered gamma words and produces 4,448 output monomials. Instrumented release builds measured main-thread CPU around grouping, accumulation of the collected words, and construction of the final GiNaC expression. Four fresh processes per build each reduced the batch 21 times. The first reduction in each process was discarded. Input parsing and destruction of the group table and returned expression are outside these timers.
+
+| Median thread CPU per batch (ms) | Ordered map at `de8faa4` | Hash table |
+| --- | ---: | ---: |
+| Group words and sum coefficients | 4.741 | 0.869 |
+| Accumulate grouped traces | 1.542 | 1.460 |
+| Construct final GiNaC expression | 2.591 | 2.667 |
+| Three phases together | 8.890 | 5.024 |
+
+The combined row takes the median of each batch’s total. Grouping saved 3.872 ms. Final expression construction accounts for about 53% of the profiled reducer time with hashing. The [whole-process measurements](hash-grouping-resources.md) also include input, process startup and teardown.

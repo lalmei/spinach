@@ -191,3 +191,7 @@ The reports identify the original development commits. To build the correspondin
 | `34adfd0` | `9ea1501` |
 | `28de7e3` | `988c11e` |
 | `0df80dc` | `6e5a0b2` |
+
+## Hash grouping of identical gamma words
+
+Replacing the ordered word map with a hash table reduced CPU spent grouping the 8,192-term symbolic-D input from 4.741 to 0.869 ms. Across 36 fresh-process comparisons on M3, Spinach used less CPU than the previous release build in every block, with a median paired saving of 5.58 ms. Spinach also used less CPU and peak memory than serial FORM in every block on this batch. FORM won both metrics in all 36 blocks on the single 12-slash trace. Both full benchmark runs verified all 15 symbolic differences. See the [resource tables and paired comparisons](hash-grouping-resources.md) and [reducer phase profile](profile-batch.md#hash-grouping-of-identical-words).
