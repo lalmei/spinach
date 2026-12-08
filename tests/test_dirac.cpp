@@ -108,6 +108,18 @@ int main() {
       reduce_dirac_sum({{(m + lq) * lq, {mu, mu, l, q}}}, 2 - 2 * eps),
       4 * (2 - 2 * eps) * (m + lq) * lq * lq);
 
+  // Finished symbol products must support structural comparison and ordinary
+  // GiNaC operations. A derived symbol takes the general evaluation path.
+  const GiNaC::realsymbol real_weight("w");
+  for (const auto &weight : {GiNaC::ex(m), GiNaC::ex(real_weight)}) {
+    const auto product = reduce_dirac_sum({{weight, {l, l, l, l, q, q}}}, D);
+    const auto expected = 4 * weight * GiNaC::pow(l2, 2) * dot("q", "q");
+    if (!product.is_equal(expected))
+      throw std::runtime_error("unexpected GiNaC product structure");
+    require_equal(product.subs(l2 == weight + 1),
+                  expected.subs(l2 == weight + 1));
+  }
+
   // Distinct scalar products can expand to the same tensor monomial.
   require_equal(reduce_dirac_sum({{(m + lq) * third, {mu, mu, l, q}},
                                   {-third * lq * D, {q, l}}}, D),

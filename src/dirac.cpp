@@ -50,14 +50,6 @@ struct ProductKey {
     return counts == other.counts && overflow == other.overflow;
   }
 
-  std::size_t factor_capacity() const {
-    auto occupied = (counts | (counts >> 1)) & 0x5555555555555555ULL;
-    auto size = overflow.size();
-    for (; occupied; occupied &= occupied - 1)
-      ++size;
-    return size;
-  }
-
   template <typename Visit> void for_each_power(Visit visit) const {
     auto extra = overflow.begin();
     FactorId id = minus_one + 1;
@@ -241,15 +233,29 @@ public:
     terms.reserve(terms_.size() + unique_coefficients_.size());
     GiNaC::ex constant = 0;
     const GiNaC::ex unit = 1;
+    // GiNaC canonicalizes and copies these pairs into each product.
+    GiNaC::epvector factors;
+    const auto append_product = [&](const GiNaC::ex &coefficient) {
+      auto &product = GiNaC::dynallocate<GiNaC::mul>(factors);
+      // Positive powers of plain symbols are already evaluated. Once the
+      // constructor has sorted and combined them, mul::eval() returns hold()
+      // for two or more factors. A single remaining factor may become a power.
+      if (product.nops() >= 2 &&
+          std::all_of(factors.begin(), factors.end(),
+                      [](const GiNaC::expair &factor) {
+                        return GiNaC::is_exactly_a<GiNaC::symbol>(factor.rest);
+                      }))
+        product.hold();
+      terms.emplace_back(product, coefficient);
+    };
     if (unique_width_) {
       auto id = unique_factors_.begin();
+      factors.reserve(unique_width_);
       for (const auto &weight : unique_coefficients_) {
-        GiNaC::epvector factors;
-        factors.reserve(unique_width_);
+        factors.clear();
         for (std::size_t j = 0; j < unique_width_; ++j)
           factors.emplace_back(atoms_[*id++], unit);
-        terms.emplace_back(GiNaC::dynallocate<GiNaC::mul>(std::move(factors)),
-                           weight);
+        append_product(weight);
       }
       return GiNaC::dynallocate<GiNaC::add>(std::move(terms), constant);
     }
@@ -277,14 +283,12 @@ public:
         product.push_back(coefficient);
         general.emplace_back(GiNaC::dynallocate<GiNaC::mul>(product));
       } else {
-        GiNaC::epvector factors;
-        factors.reserve(product_key.factor_capacity());
+        factors.clear();
         product_key.for_each_power([&](FactorId id, std::size_t power) {
           factors.emplace_back(atoms_[id],
                                power == 1 ? unit : GiNaC::ex(power));
         });
-        terms.emplace_back(GiNaC::dynallocate<GiNaC::mul>(std::move(factors)),
-                           coefficient);
+        append_product(coefficient);
       }
     }
     if (expand_output_) {
