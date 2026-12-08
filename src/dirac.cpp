@@ -4,11 +4,11 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <map>
 #include <set>
 #include <stdexcept>
-#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <variant>
@@ -828,17 +828,25 @@ reduce_dirac_sum(std::vector<WeightedTrace> terms, const GiNaC::ex &dimension,
                  const std::optional<std::array<std::string, 4>> &hv_frame) {
   if (hv_frame)
     validate_frame(*hv_frame);
-  const auto less_word = [](const std::vector<GammaFactor> &a,
-                            const std::vector<GammaFactor> &b) {
-    return std::lexicographical_compare(
-        a.begin(), a.end(), b.begin(), b.end(),
-        [](const GammaFactor &left, const GammaFactor &right) {
-          return std::tie(left.kind, left.label) <
-                 std::tie(right.kind, right.label);
-        });
+  using Word = std::vector<GammaFactor>;
+  const auto hash_word = [](const Word &word) noexcept {
+    std::size_t hash = word.size();
+    for (const auto &factor : word) {
+      const auto value = std::hash<std::string>{}(factor.label) ^
+                         static_cast<std::size_t>(factor.kind);
+      hash ^= value + 0x9e3779b9u + (hash << 6) + (hash >> 2);
+    }
+    return hash;
   };
-  std::map<std::vector<GammaFactor>, GiNaC::ex, decltype(less_word)> collected(
-      less_word);
+  const auto same_word = [](const Word &left, const Word &right) {
+    return std::equal(left.begin(), left.end(), right.begin(), right.end(),
+                      [](const GammaFactor &a, const GammaFactor &b) {
+                        return a.kind == b.kind && a.label == b.label;
+                      });
+  };
+  std::unordered_map<Word, GiNaC::ex, decltype(hash_word), decltype(same_word)>
+      collected(0, hash_word, same_word);
+  collected.reserve(terms.size());
   for (auto &term : terms) {
     auto [it, added] =
         collected.try_emplace(std::move(term.word), term.coefficient);
