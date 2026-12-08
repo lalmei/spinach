@@ -1,6 +1,7 @@
 #include <spinach/dirac.hpp>
 #include <spinach/tensor.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <iostream>
@@ -92,6 +93,13 @@ int main() {
   const auto ten_trace = reduce_dirac_sum({{signed_weight, distinct}}, D);
   if (!ten_trace.is_equal(paired_sum.expand()))
     throw std::runtime_error("distinct-slash sum has unexpected GiNaC structure");
+  // A cyclic rotation enumerates these 945 products in a different order.
+  // Both sums must give the same canonical GiNaC expression and hash.
+  std::rotate(distinct.begin(), distinct.begin() + 1, distinct.end());
+  const auto rotated_trace = reduce_dirac_sum({{signed_weight, distinct}}, D);
+  if (!rotated_trace.is_equal(ten_trace) ||
+      rotated_trace.gethash() != ten_trace.gethash())
+    throw std::runtime_error("rotating a distinct-slash trace changed its sum");
 
   // Distinct input words can produce the same tensor monomial. Preserve a
   // small exact residual after combining large weights across their traces.

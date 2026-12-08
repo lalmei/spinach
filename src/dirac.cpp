@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <numeric>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -258,6 +259,7 @@ public:
                         return GiNaC::is_exactly_a<GiNaC::symbol>(atom);
                       })) {
         append_split_products(terms, unit);
+        presort_terms_by_hash(terms);
       } else {
         auto id = unique_factors_.begin();
         factors.reserve(unique_width_);
@@ -310,6 +312,38 @@ public:
   }
 
 private:
+  // Present the long sum in ascending hash order. GiNaC's public add
+  // constructor still compares the expressions and resolves every hash tie.
+  static void presort_terms_by_hash(GiNaC::epvector &terms) {
+    if (terms.size() > std::numeric_limits<std::uint32_t>::max())
+      return;
+    std::vector<std::uint64_t> order;
+    order.reserve(terms.size());
+    for (std::size_t i = 0; i < terms.size(); ++i)
+      order.push_back((std::uint64_t{terms[i].rest.gethash()} << 32) | i);
+
+    // Stable least-significant-byte passes over the high half (the hash).
+    std::vector<std::uint64_t> scratch(order.size());
+    for (unsigned shift = 32; shift < 64; shift += 8) {
+      const auto bucket = [shift](std::uint64_t key) {
+        return (key >> shift) & 0xff;
+      };
+      std::array<std::size_t, 256> ends{};
+      for (auto key : order)
+        ++ends[bucket(key)];
+      std::partial_sum(ends.begin(), ends.end(), ends.begin());
+      for (auto it = order.rbegin(); it != order.rend(); ++it)
+        scratch[--ends[bucket(*it)]] = *it;
+      order.swap(scratch);
+    }
+
+    GiNaC::epvector sorted;
+    sorted.reserve(terms.size());
+    for (auto key : order)
+      sorted.push_back(terms[static_cast<std::uint32_t>(key)]);
+    terms.swap(sorted);
+  }
+
   void append_split_products(GiNaC::epvector &terms,
                              const GiNaC::ex &unit) const {
     constexpr std::size_t suffix_width = 3;
