@@ -2,9 +2,9 @@
 
 The fixture is one symbolic-D fermion trace of twelve distinct off-shell momenta. All 10,395 pairings (11 × 9 × 7 × 5 × 3 × 1) give different scalar-product monomials. Collecting equal input words leaves this fixture with one trace to evaluate.
 
-## Measured hot paths
+## Before direct monomial emission
 
-On an Apple M3, macOS `sample` recorded three seconds of repeated release-build reductions at a requested one-millisecond interval. Both drivers suppress expression printing. The C++ driver verifies the term count each iteration. The native sample used the same single-word kernel as the collection benchmark. Profiles estimate the share of each engine's time and exclude the benchmark's command-line parsing and startup measurements.
+On an Apple M3, macOS `sample` recorded three seconds of repeated release-build reductions at a requested one-millisecond interval. Both drivers suppress expression printing. The C++ driver verifies the term count each iteration. The native sample used the single-word kernel from the collection benchmark. Profiles estimate the share of each engine's time and exclude the benchmark's command-line parsing and startup measurements.
 
 | Engine and denominator | Call path | Samples | Share |
 | --- | --- | ---: | ---: |
@@ -15,7 +15,23 @@ On an Apple M3, macOS `sample` recorded three seconds of repeated release-build 
 | | `EndSort` | 541 | 23.1% |
 | | Other | 8 | 0.3% |
 
-Spinach builds nested GiNaC sums during the pairing recursion. The largest sampled operation then distributes products over those sums to construct the expanded result. The expansion stacks include factor comparison, flattening nested expressions, allocation and release. FORM generates and normalizes terms during `TraceN` and sorts the result at the module boundary. The profiles suggest measuring a reducer that emits signed monomials directly into a flat collection. The sampled percentages describe the current execution and cannot predict the speedup of that change.
+The original reducer built nested GiNaC sums during the pairing recursion. The largest sampled operation then distributes products over those sums to construct the expanded result. The expansion stacks include factor comparison, flattening nested expressions, allocation and release. FORM generates and normalizes terms during `TraceN` and sorts the result at the module boundary.
+
+## Direct monomial emission
+
+The repeat on the same M3 and FORM 5.0.2 used the same fixture, profiler, interval, and three-second sampling window. The C++ process ran 500 reductions to keep it active through sampling.
+
+| Engine and denominator | Call path | Samples | Share |
+| --- | --- | ---: | ---: |
+| Spinach, 2,130 inside `reduce_dirac_trace` | Recursive pairing and emission of signed products | 1,295 | 60.8% |
+| | Constructing the GiNaC sum from all products | 654 | 30.7% |
+| | Final expansion | 113 | 5.3% |
+| | Other | 68 | 3.2% |
+| FORM, 2,199 inside `DoExecute` | `TraceN`, including normalization | 1,667 | 75.8% |
+| | `EndSort` | 521 | 23.7% |
+| | Other | 11 | 0.5% |
+
+Final expansion fell from 62.8% to 5.3% of samples inside the reducer. Product creation and assembly of the final sum now account for most of that scope. Of the 1,295 emission samples, 490 entered GiNaC through its vector-of-factors `mul` constructor and 459 through `ex::construct_from_basic`. The sampled call paths measure shares within each build. Use the matched wall times to quantify the absolute gap to FORM.
 
 ## Reproduce on macOS
 
@@ -25,8 +41,9 @@ From the repository root, with a release library in `build-dirac` and serial FOR
 c++ -std=c++17 -O3 -g benchmarks/profile_slashes.cpp -Iinclude \
     -Lbuild-dirac -Wl,-rpath,"$PWD/build-dirac" -lspinach \
     $(pkg-config --libs --cflags ginac) -o /tmp/profile_slashes
-/tmp/profile_slashes 160 &
+/tmp/profile_slashes 500 &
 pid=$!
+sleep 0.12
 sample "$pid" 3 1 -file /tmp/spinach-slashes.sample
 wait "$pid"
 

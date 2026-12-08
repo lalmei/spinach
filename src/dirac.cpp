@@ -70,7 +70,13 @@ public:
           "unpaired gamma5 requires a different dimensional prescription");
     if (validate_only || word.size() % 2)
       return 0;
-    return (sign * reduce(word)).expand();
+    // Keep a single product along the current pairing path. The first slot
+    // carries tr(1) and the sign of the completed permutation.
+    GiNaC::exvector product{4}, terms;
+    product.reserve(1 + word.size() / 2);
+    emit(word, sign, product, terms);
+    // A caller-supplied dimension, or a (2-D) contraction, can be a sum.
+    return GiNaC::ex(GiNaC::add(std::move(terms))).expand();
   }
 
 private:
@@ -100,27 +106,40 @@ private:
     return value;
   }
 
-  GiNaC::ex reduce(const Word &word) {
-    if (word.empty())
-      return 4;
+  void emit(const Word &word, int sign, GiNaC::exvector &product,
+            GiNaC::exvector &terms) {
+    if (word.empty()) {
+      product.front() = sign > 0 ? 4 : -4;
+      terms.emplace_back(GiNaC::mul(product));
+      return;
+    }
+
+    const auto descend = [&](const Word &rest, const GiNaC::ex &factor,
+                             int branch_sign) {
+      if (factor.is_zero())
+        return;
+      product.push_back(factor);
+      emit(rest, branch_sign, product, terms);
+      product.pop_back();
+    };
     // Remove adjacent equal factors, or gamma_mu X gamma^mu with X a
     // single vector/gamma. These shorten the word without branching.
     for (std::size_t i = 0; i + 1 < word.size(); ++i) {
       if (word[i] == word[i + 1]) {
         Word rest = word;
         rest.erase(rest.begin() + i, rest.begin() + i + 2);
-        return pair_factor(word[i], word[i]) * reduce(rest);
+        descend(rest, pair_factor(word[i], word[i]), sign);
+        return;
       }
       if (i + 2 < word.size() && is_index(word[i]) && word[i] == word[i + 2]) {
         Word rest = word;
         rest[i] = rest[i + 1];
         rest.erase(rest.begin() + i + 1, rest.begin() + i + 3);
-        return (2 - dimension_) * reduce(rest);
+        descend(rest, 2 - dimension_, sign);
+        return;
       }
     }
 
-    GiNaC::exvector terms;
-    terms.reserve(word.size() - 1);
     for (std::size_t j = 1; j < word.size(); ++j) {
       Word rest(word.begin() + 1, word.end());
       rest.erase(rest.begin() + j - 1);
@@ -138,11 +157,8 @@ private:
       };
       const auto coefficient =
           replace(a, b) || replace(b, a) ? GiNaC::ex(1) : pair_factor(a, b);
-      if (coefficient.is_zero())
-        continue;
-      terms.push_back((j % 2 ? coefficient : -coefficient) * reduce(rest));
+      descend(rest, coefficient, j % 2 ? sign : -sign);
     }
-    return GiNaC::add(std::move(terms));
   }
 
   std::map<std::pair<std::string, std::string>, int> frame_products_;

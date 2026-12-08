@@ -29,3 +29,15 @@ The [collection benchmark](dirac-form-collected-m3.csv) includes an interleaved 
 The 8,192 input rows contain 4,943 distinct ordered words. Exact cancellation removes another 82, giving 4,861 trace evaluations. The two-slash subset falls from 2,731 input rows to 104 surviving words, while the six-slash subset falls from 2,730 to 2,709. These lengths count momentum slashes before inserting contracted indices and gamma-five factors. In symbolic D, median wall time fell from 519.16 to 476.42 ms and peak RSS increased from 18.6 to 20.0 MiB. FORM took 28.21 ms. At D = 2−2ε the medians were 567.81 ms before collection, 488.42 ms after, and 35.17 ms for FORM.
 
 The [twelve-slash profiles](profile-slashes.md) break down the single-word case using sampled stacks from both engines.
+
+## Direct emission of signed monomials
+
+The [flat-emission run](dirac-form-flat-m3.csv) uses the same fixtures and methodology, with the collection implementation from `d306ca4` as the interleaved `Spinach-before` executable. All 15 expanded symbolic differences against FORM were zero.
+
+| Workload | Collected words, ms | Direct emission, ms | FORM, ms |
+| --- | ---: | ---: | ---: |
+| 12 distinct slashes | 53.87 | 15.71 | 8.03 |
+| 8,192 words, symbolic D | 472.69 | 284.58 | 29.25 |
+| 8,192 words, D = 2−2ε | 488.78 | 343.47 | 34.81 |
+
+On the twelve-slash case, direct emission removed 38.16 ms from the previous 45.84 ms difference against FORM (83.2%). The peak resident footprint fell from 9.8 to 8.0 MiB. The [sampling profiles](profile-slashes.md) show how the time distribution changed inside each engine.
