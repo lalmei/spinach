@@ -83,7 +83,7 @@ During recursion, a pair of generator IDs maps to an interned tensor factor. For
 
 On the collection path, each signed word contribution is classified once. Integer sums use checked machine arithmetic while they fit in a signed long. An overflow, rational contribution, or larger integer promotes that monomial’s accumulator to GiNaC for exact addition.
 
-After tracing, the reducer constructs the public GiNaC sum from the surviving products. Composite dimension expressions and symbolic weights use full algebraic expansion at this boundary. The [Dirac trace reference](dirac.md) gives the dimension and gamma-five conventions.
+After tracing, the reducer constructs the public GiNaC sum from the surviving products. For composite dimensions and weights, it expands each distinct product of composite factors once. When the expansion consists of numeric coefficients and symbol powers with small positive integer exponents, the reducer merges those powers with the tensor factors and collects equal monomials before constructing the GiNaC sum. Other expressions use GiNaC’s general expansion. The [Dirac trace reference](dirac.md) gives the dimension and gamma-five conventions.
 
 ## Why not custom GiNaC classes yet?
 

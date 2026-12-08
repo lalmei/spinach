@@ -91,6 +91,23 @@ In the candidate sample, 30 recursive stacks entered the packed insertion helper
 
 The repeated serial FORM profile recorded 1,349/2,490 main-thread samples in execution (54.2%), 795 in compilation (31.9%), and 320 in loading (12.9%). Within execution, 697/1,349 samples included `TraceN` (51.7%) and 541 included `EndSort` (40.1%).
 
+## Final GiNaC conversion
+
+The baseline for this comparison is `602a3e3`. Both release builds reduced the same 8,192 symbolic-D input terms and returned 4,448 summands after collection.
+
+| Sampled path | Previous final conversion | Revised final conversion |
+| --- | ---: | ---: |
+| Conversion / batch reducer | 655 / 1,839 (35.6%) | 384 / 1,851 (20.7%) |
+| Recursive pairing / batch reducer | 551 / 1,839 (30.0%) | 671 / 1,851 (36.3%) |
+| Expansion as first GiNaC call / conversion | 220 / 655 (33.6%) | 1 / 384 (0.3%) |
+| Expression, sum, or product construction as first GiNaC call / conversion | 343 / 655 (52.4%) | 153 / 384 (39.8%) |
+
+Read each GiNaC stack from the conversion entry toward its leaf. The first GiNaC frame identifies one entry path per sampled stack, so expansion and construction shares are disjoint even when expansion subsequently constructs more GiNaC objects. In the candidate, 214 of the 384 conversion stacks (55.7%) reached the nested conversion of the collected polynomial monomials. The report counts the outermost finalizer once even where the release compiler inlined the surrounding helpers. The 153 constructor-entry samples split into 71 for `ex::construct_from_basic`, 46 for `mul::mul`, and 36 for `add::add`. The one sampled expansion call entered `mul::expand`. The implementation expands distinct composite factors as needed.
+
+An independent phase measurement used two diagnostic builds with a monotonic clock immediately around `trace.finish()` at the end of `reduce_dirac_sum`. The timer included returning the final GiNaC expression and excluded input parsing, pairing, and later destruction by the caller. Both builds recorded the nonempty batch only. Each process ran 12 repetitions with the first discarded. The median duration fell from 10.34 ms to 4.705 ms, a 54.5% reduction. The uninstrumented benchmark supplies the complete process timings.
+
+FORM's repeat profile recorded 2,555 main-thread samples. Execution accounted for 1,353 (53.0%), statement compilation for 804 (31.5%), and loading for 370 (14.5%). Within execution, 716/1,353 samples included `TraceN` (52.9%) and 532 included `EndSort` (39.3%).
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.

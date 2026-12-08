@@ -103,3 +103,16 @@ The packed-count reducer and the preceding `cda27dd` build ran the same fixtures
 | Repeat | 2−2ε | 48.83 | 43.07 | 33.85 | 38.5% |
 
 The [CPU and peak-memory tables](product-buffer-resources.md) cover all 15 fixtures in both runs. The [batch profile](profile-batch.md) compares recursion and final conversion costs. The mixed batch fits in the packed representation. Tests exercise larger multiplicities and higher factor IDs through the overflow vector.
+
+## Final conversion to GiNaC
+
+The reducer caches expanded products of composite scalar factors and collects equal monomials before constructing the final GiNaC sum. The table compares commit `602a3e3`, the new converter, and serial FORM 5.0.2 on the 8,192-term fixture. Times are median wall milliseconds over five interleaved measurements per engine on Apple M3. All 15 fixtures passed the exact FORM comparison in each suite.
+
+| Run | Dimension | Previous Spinach, ms | New Spinach, ms | FORM, ms | Previous gap closed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | D | 43.53 | 38.76 | 30.89 | 37.7% |
+| First | 2−2ε | 48.61 | 36.57 | 36.72 | 101.3% |
+| Repeat | D | 38.86 | 34.67 | 29.12 | 43.0% |
+| Repeat | 2−2ε | 45.54 | 34.22 | 35.01 | 107.5% |
+
+With symbolic D, conversion closed 38–43% of the previous wall-time gap. At D = 2−2ε the new medians were within 0.8 ms of FORM. Gap closure is (previous Spinach − new Spinach) / (previous Spinach − FORM) for each run. The [CPU and peak-memory tables](ginac-conversion-resources.md) and [timing CSV](dirac-form-finalize-m3.csv) cover every fixture. The [batch profile](profile-batch.md) measures the cost of final conversion separately.

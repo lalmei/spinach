@@ -208,6 +208,10 @@ public:
       }
       return GiNaC::dynallocate<GiNaC::add>(std::move(terms), constant);
     }
+    if (expand_output_) {
+      if (auto expanded = finish_polynomial())
+        return *expanded;
+    }
     GiNaC::exvector general;
     if (expand_output_)
       general.reserve(terms_.size() + 1);
@@ -252,6 +256,99 @@ public:
   }
 
 private:
+  struct Piece {
+    Monomial symbols;
+    GiNaC::ex coefficient = 1;
+  };
+
+  bool read_factor(const GiNaC::ex &factor, Piece &piece) {
+    if (GiNaC::is_a<GiNaC::numeric>(factor)) {
+      piece.coefficient *= factor;
+      return true;
+    }
+    GiNaC::ex base = factor;
+    unsigned count = 1;
+    if (GiNaC::is_a<GiNaC::power>(factor)) {
+      base = factor.op(0);
+      const auto exponent = factor.op(1);
+      // Keep large powers compact in GiNaC instead of unpacking them into IDs.
+      if (!GiNaC::is_a<GiNaC::numeric>(exponent))
+        return false;
+      const auto &number = GiNaC::ex_to<GiNaC::numeric>(exponent);
+      if (!number.is_pos_integer() || number > 16)
+        return false;
+      count = number.to_int();
+    }
+    if (!GiNaC::is_a<GiNaC::symbol>(base))
+      return false;
+    piece.symbols.insert(piece.symbols.end(), count, intern(base));
+    return true;
+  }
+
+  bool read_piece(const GiNaC::ex &term, std::vector<Piece> &pieces) {
+    Piece piece;
+    if (GiNaC::is_a<GiNaC::mul>(term)) {
+      for (const auto &factor : term)
+        if (!read_factor(factor, piece))
+          return false;
+    } else if (!read_factor(term, piece)) {
+      return false;
+    }
+    pieces.push_back(std::move(piece));
+    return true;
+  }
+
+  // Expand each distinct product of composite atoms once. Fold its scalar
+  // coefficients and symbol powers into the native sum before building GiNaC
+  // products. Arbitrary expressions retain the general GiNaC expansion path.
+  std::optional<GiNaC::ex> finish_polynomial() const {
+    MonomialSum result;
+    std::vector<FactorId> symbol_ids(atoms_.size(), uncached);
+    for (FactorId i = minus_one + 1; i < atoms_.size(); ++i)
+      if (GiNaC::is_a<GiNaC::symbol>(atoms_[i]))
+        symbol_ids[i] = result.intern(atoms_[i]);
+
+    std::map<Monomial, std::vector<Piece>> expansions;
+    for (const auto &[key, sum] : terms_) {
+      auto coefficient = sum.exact();
+      if (coefficient.is_zero())
+        continue;
+      ProductKey symbols;
+      Monomial composites;
+      for (auto id : key.factors()) {
+        if (symbol_ids[id] == uncached)
+          composites.push_back(id);
+        else
+          result.insert_factor(symbols, symbol_ids[id]);
+      }
+      if (composites.empty()) {
+        result.append(symbols, Contribution(coefficient));
+        continue;
+      }
+      auto [cached, inserted] = expansions.try_emplace(composites);
+      if (inserted) {
+        GiNaC::ex expansion = 1;
+        for (auto id : composites)
+          expansion *= atoms_[id];
+        expansion = expansion.expand();
+        if (GiNaC::is_a<GiNaC::add>(expansion)) {
+          for (const auto &term : expansion)
+            if (!result.read_piece(term, cached->second))
+              return std::nullopt;
+        } else if (!result.read_piece(expansion, cached->second)) {
+          return std::nullopt;
+        }
+      }
+      for (const auto &piece : cached->second) {
+        auto product = symbols;
+        for (auto id : piece.symbols)
+          result.insert_factor(product, id);
+        result.append(product, Contribution(coefficient * piece.coefficient));
+      }
+    }
+    return result.finish();
+  }
+
   std::vector<GiNaC::ex> atoms_{0, 1, -1};
   std::map<GiNaC::ex, FactorId, GiNaC::ex_is_less> ids_;
   std::unordered_map<ProductKey, CoefficientSum, MonomialHash> terms_;

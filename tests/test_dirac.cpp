@@ -103,6 +103,16 @@ int main() {
       reduce_dirac_sum({{(m + lq) * lq, {mu, mu, l, q}}}, 2 - 2 * eps),
       4 * (2 - 2 * eps) * (m + lq) * lq * lq);
 
+  // Distinct scalar products can expand to the same tensor monomial.
+  require_equal(reduce_dirac_sum({{(m + lq) * third, {mu, mu, l, q}},
+                                  {-third * lq * D, {q, l}}}, D),
+                4 * third * m * D * lq);
+  // Keep non-polynomial dimensions and large powers in the GiNaC path.
+  const auto dimension = GiNaC::sin(eps) + 1 / (1 + m);
+  require_equal(reduce_dirac_sum({{GiNaC::pow(lq, 40), {mu, l, mu, q}}},
+                                 dimension),
+                4 * (2 - dimension) * GiNaC::pow(lq, 41));
+
   // Grow one batch past the direct-lookup prefix. Each off-shell momentum
   // pairs with two different generators, in both orders across words.
   std::vector<WeightedTrace> many_labels;
