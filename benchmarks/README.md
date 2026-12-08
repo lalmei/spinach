@@ -129,3 +129,18 @@ The new reducer contracts equal generators and one-generator dummy-index sandwic
 | Repeat | 2−2ε | 60.90 | 47.30 | 58.95 | 697.4% |
 
 The symbolic-D batch saved about 13 ms in both runs. Its new wall medians were 2.2–2.3 ms below FORM on the shared host. At D = 2−2ε the original gap was only 1.95–5.10 ms, so the absolute timings are more informative than the percentage. Gap closure uses the old Spinach–FORM difference from the same run. The [CPU and peak-memory tables](recursive-pairing-resources.md), [raw timing CSV](dirac-form-recursion-m3.csv), and [batch profile](profile-batch.md) give the resource and phase breakdowns.
+
+## Direct conversion of packed monomials to GiNaC
+
+Spinach retained factor IDs during polynomial expansion and read multiplicities directly from the packed key. The following end-to-end wall times compare the previous release build (`34adfd0`), the new converter, and serial FORM 5.0.2 on Apple M3. Each entry is the median of five interleaved measurements after a warmup. Each run passed all 15 exact symbolic comparisons with FORM.
+
+| Run | Dimension | Previous Spinach, ms | New Spinach, ms | FORM, ms | Spinach time saved, ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | D | 40.64 | 38.07 | 41.30 | 2.57 |
+| First | 2−2ε | 34.45 | 33.65 | 47.83 | 0.80 |
+| Repeat | D | 34.30 | 31.31 | 35.46 | 2.99 |
+| Repeat | 2−2ε | 29.64 | 28.71 | 40.68 | 0.93 |
+
+The symbolic-D batch saved 6.3% and 8.7% of its end-to-end wall time. The conversion phase itself saved 2.53 ms of thread CPU per batch (36.0%). The [resource tables](final-conversion-resources.md) and [CSV](dirac-form-conversion2-m3.csv) report both runs for all fixtures. The [batch profile](profile-batch.md#direct-conversion-of-packed-powers-and-exact-coefficients) describes the direct phase measurements.
+
+Whole-process CPU in repeated in-memory runs varied on the shared host. An exploratory run of four processes per build, 32 batches per process, gave medians of 24.94 ms before and 26.35 ms after per batch. A follow-up used the same driver binary for both libraries, alternated their order in successive pairs, and measured eight batches per process. After two warmup pairs, the new build used less CPU in 13 of 16 pairs, saving a median paired 1.61 ms per batch. Both repeated drivers reread the input on each iteration.

@@ -127,6 +127,23 @@ Two diagnostic builds bracketed the loop over collected words in `reduce_dirac_s
 
 Serial FORM recorded 1,364/2,534 main-thread samples in execution (53.8%), 817 in statement compilation (32.2%), and 320 in loading (12.6%). Within execution, 710/1,364 stacks included `TraceN` (52.1%) and 536 included `EndSort` (39.3%).
 
+## Direct conversion of packed powers and exact coefficients
+
+Against `34adfd0`, the median CPU time to turn the native sum into a GiNaC expression fell **36.0%, from 7.012 ms to 4.485 ms per symbolic-D batch**. Both builds returned 4,448 summands from 4,943 collected words on every iteration. The conversion savings of 2.527 ms per batch apply to the measured phase alone.
+
+The probe took the calling thread's CPU time with `clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)` immediately before and after the last `trace.finish()` in `reduce_dirac_sum`. This interval covers native polynomial expansion and collection, GiNaC product and sum construction, and the return of the expression. The caller destroys the result after the interval. Four release-optimized diagnostic processes ran in candidate, baseline, baseline, candidate order. Each repeated the batch 32 times. Discarding the first iteration of each process left 62 timings per build. The per-process medians were 4.51, 6.87, 7.19 and 4.46 ms, respectively.
+
+| Sampled path | Previous conversion | Direct conversion |
+| --- | ---: | ---: |
+| Conversion / reducer | 283 / 1,318 (21.5%) | 235 / 1,295 (18.1%) |
+| Word accumulation / reducer | 388 / 1,318 (29.4%) | 421 / 1,295 (32.5%) |
+| GiNaC sum, product, or expression constructor as first GiNaC call / conversion | 109 / 283 (38.5%) | 159 / 235 (67.7%) |
+| `GiNaC::operator*` as first GiNaC call / conversion | 17 / 283 (6.0%) | 0 / 235 (0%) |
+
+The uninstrumented release profiles count the outermost finalizer once, including its nested finalization of expanded monomials. Reading from that outer frame toward the leaf, the candidate's first GiNaC constructor was `add::add` in 87 samples, `ex::construct_from_basic` in 37, and `mul::mul` in 35. GiNaC construction now accounts for about two thirds of the measured conversion stacks. The phase clock captures the absolute improvement despite the changing shares.
+
+Serial FORM spent 1,387/2,430 main-thread samples in execution (57.1%), 725 in compilation (29.8%) and 292 in loading (12.0%). Within execution, 744/1,387 samples included `TraceN` (53.6%) and 546 included `EndSort` (39.4%).
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.

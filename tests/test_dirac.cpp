@@ -118,6 +118,20 @@ int main() {
                                  dimension),
                 4 * (2 - dimension) * GiNaC::pow(lq, 41));
 
+  // Final expansion negates LONG_MIN and combines its symbol term with
+  // another weight. Both intermediate coefficients exceed native range.
+  const GiNaC::numeric min_long(std::numeric_limits<long>::min());
+  require_equal(reduce_dirac_sum({{(min_long / 4) * (m - 1), {l, q}},
+                                  {(min_long / 4) * m, {q, l}}},
+                                 D),
+                min_long * (2 * m - 1) * lq);
+  // The fourth copy of a factor lives in overflow. Expansion adds more
+  // copies of that same factor while preserving a second symbol.
+  require_equal(
+      reduce_dirac_sum(
+          {{GiNaC::pow(l2, 3) + m, {l, l, l, l, l, l, l, l, q, q}}}, D),
+      4 * (GiNaC::pow(l2, 7) + m * GiNaC::pow(l2, 4)) * dot("q", "q"));
+
   // Grow one batch past the direct-lookup prefix. Each off-shell momentum
   // pairs with two different generators, in both orders across words.
   std::vector<WeightedTrace> many_labels;

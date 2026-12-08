@@ -37,6 +37,7 @@ using FactorId = std::uint32_t;
 using Monomial = std::vector<FactorId>;
 constexpr FactorId zero = 0, one = 1, minus_one = 2;
 // MonomialSum::intern reserves this value by checking the atom count.
+constexpr FactorId packed_factor_count = 32;
 constexpr FactorId uncached = std::numeric_limits<FactorId>::max();
 
 // Keep multiplicities of the first 32 tensor factors in two-bit lanes.
@@ -49,17 +50,33 @@ struct ProductKey {
     return counts == other.counts && overflow == other.overflow;
   }
 
-  Monomial factors() const {
-    Monomial result;
-    FactorId factor = minus_one + 1;
-    for (auto lanes = counts; lanes; lanes >>= 2, ++factor)
-      result.insert(result.end(), lanes & 3, factor);
-    if (!overflow.empty()) {
-      const auto middle = result.size();
-      result.insert(result.end(), overflow.begin(), overflow.end());
-      std::inplace_merge(result.begin(), result.begin() + middle, result.end());
+  std::size_t factor_capacity() const {
+    auto occupied = (counts | (counts >> 1)) & 0x5555555555555555ULL;
+    auto size = overflow.size();
+    for (; occupied; occupied &= occupied - 1)
+      ++size;
+    return size;
+  }
+
+  template <typename Visit> void for_each_power(Visit visit) const {
+    auto extra = overflow.begin();
+    FactorId id = minus_one + 1;
+    for (auto lanes = counts; lanes; lanes >>= 2, ++id) {
+      std::size_t power = lanes & 3;
+      if (!power)
+        continue;
+      while (extra != overflow.end() && *extra == id) {
+        ++power;
+        ++extra;
+      }
+      visit(id, power);
     }
-    return result;
+    while (extra != overflow.end()) {
+      const auto begin = extra++;
+      while (extra != overflow.end() && *extra == *begin)
+        ++extra;
+      visit(*begin, static_cast<std::size_t>(extra - begin));
+    }
   }
 };
 
@@ -98,20 +115,38 @@ public:
 
   void add(const Contribution &term) {
     if (auto *small = std::get_if<long>(&value_)) {
-      if (term.integer) {
-        const long increment = *term.integer;
-        if ((increment >= 0 &&
-             *small <= std::numeric_limits<long>::max() - increment) ||
-            (increment < 0 &&
-             *small >= std::numeric_limits<long>::min() - increment)) {
-          *small += increment;
-          return;
-        }
-      }
+      if (term.integer && add_small(*small, *term.integer))
+        return;
       value_ = GiNaC::ex(*small) + term.exact;
     } else {
       std::get<GiNaC::ex>(value_) += term.exact;
     }
+  }
+
+  bool is_zero() const {
+    if (const auto *small = std::get_if<long>(&value_))
+      return *small == 0;
+    return std::get<GiNaC::ex>(value_).is_zero();
+  }
+
+  CoefficientSum scaled(const Contribution &scale) const {
+    if (const auto *small = std::get_if<long>(&value_)) {
+      // Small weights cover the usual signs and binomial coefficients;
+      // the larger exact path also handles LONG_MIN times -1.
+      constexpr long bound = 32767;
+      if (scale.integer && *small >= -bound && *small <= bound &&
+          *scale.integer >= -bound && *scale.integer <= bound)
+        return CoefficientSum(*small * *scale.integer);
+    }
+    return CoefficientSum(Contribution(exact() * scale.exact));
+  }
+
+  void add(const CoefficientSum &other) {
+    auto *small = std::get_if<long>(&value_);
+    const auto *increment = std::get_if<long>(&other.value_);
+    if (small && increment && add_small(*small, *increment))
+      return;
+    value_ = exact() + other.exact();
   }
 
   GiNaC::ex exact() const {
@@ -121,6 +156,16 @@ public:
   }
 
 private:
+  static bool add_small(long &value, long increment) {
+    if ((increment >= 0 &&
+         value > std::numeric_limits<long>::max() - increment) ||
+        (increment < 0 && value < std::numeric_limits<long>::min() - increment))
+      return false;
+    value += increment;
+    return true;
+  }
+
+  explicit CoefficientSum(long n) : value_(n) {}
   std::variant<long, GiNaC::ex> value_;
 };
 
@@ -156,7 +201,7 @@ public:
       return path.overflow.size();
     }
     const auto lane = factor - (minus_one + 1);
-    if (lane < 32) {
+    if (lane < packed_factor_count) {
       const auto step = std::uint64_t{1} << (2 * lane);
       const auto mask = 3 * step;
       if ((path.counts & mask) != mask) {
@@ -223,27 +268,21 @@ public:
         constant += coefficient;
         continue;
       }
-      const auto key = product_key.factors();
       if (expand_output_) {
         // Calling code may supply a composite dimension or scalar weight.
         GiNaC::exvector product;
-        product.reserve(key.size() + 1);
-        for (auto id : key)
-          product.push_back(atoms_[id]);
+        product_key.for_each_power([&](FactorId id, std::size_t power) {
+          product.insert(product.end(), power, atoms_[id]);
+        });
         product.push_back(coefficient);
         general.emplace_back(GiNaC::dynallocate<GiNaC::mul>(product));
       } else {
         GiNaC::epvector factors;
-        factors.reserve(key.size());
-        for (auto i = key.begin(); i != key.end();) {
-          auto end =
-              std::find_if(i + 1, key.end(), [&](auto id) { return id != *i; });
-          factors.emplace_back(
-              atoms_[*i], end - i == 1
-                              ? unit
-                              : GiNaC::ex(static_cast<unsigned long>(end - i)));
-          i = end;
-        }
+        factors.reserve(product_key.factor_capacity());
+        product_key.for_each_power([&](FactorId id, std::size_t power) {
+          factors.emplace_back(atoms_[id],
+                               power == 1 ? unit : GiNaC::ex(power));
+        });
         terms.emplace_back(GiNaC::dynallocate<GiNaC::mul>(std::move(factors)),
                            coefficient);
       }
@@ -256,14 +295,21 @@ public:
   }
 
 private:
+  void append_sum(const ProductKey &key, const CoefficientSum &sum) {
+    auto [it, added] = terms_.try_emplace(key, sum);
+    if (!added)
+      it->second.add(sum);
+  }
+
   struct Piece {
     Monomial symbols;
-    GiNaC::ex coefficient = 1;
+    Contribution scale;
   };
 
-  bool read_factor(const GiNaC::ex &factor, Piece &piece) {
+  bool read_factor(const GiNaC::ex &factor, Monomial &symbols,
+                   GiNaC::ex &coefficient) {
     if (GiNaC::is_a<GiNaC::numeric>(factor)) {
-      piece.coefficient *= factor;
+      coefficient *= factor;
       return true;
     }
     GiNaC::ex base = factor;
@@ -281,20 +327,21 @@ private:
     }
     if (!GiNaC::is_a<GiNaC::symbol>(base))
       return false;
-    piece.symbols.insert(piece.symbols.end(), count, intern(base));
+    symbols.insert(symbols.end(), count, intern(base));
     return true;
   }
 
   bool read_piece(const GiNaC::ex &term, std::vector<Piece> &pieces) {
-    Piece piece;
+    Monomial symbols;
+    GiNaC::ex coefficient = 1;
     if (GiNaC::is_a<GiNaC::mul>(term)) {
       for (const auto &factor : term)
-        if (!read_factor(factor, piece))
+        if (!read_factor(factor, symbols, coefficient))
           return false;
-    } else if (!read_factor(term, piece)) {
+    } else if (!read_factor(term, symbols, coefficient)) {
       return false;
     }
-    pieces.push_back(std::move(piece));
+    pieces.push_back({std::move(symbols), Contribution(coefficient)});
     return true;
   }
 
@@ -303,33 +350,38 @@ private:
   // products. Arbitrary expressions retain the general GiNaC expansion path.
   std::optional<GiNaC::ex> finish_polynomial() const {
     MonomialSum result;
-    std::vector<FactorId> symbol_ids(atoms_.size(), uncached);
-    for (FactorId i = minus_one + 1; i < atoms_.size(); ++i)
-      if (GiNaC::is_a<GiNaC::symbol>(atoms_[i]))
-        symbol_ids[i] = result.intern(atoms_[i]);
+    // Preserve factor IDs so packed symbol lanes can be transferred together.
+    result.atoms_ = atoms_;
+    result.ids_ = ids_;
+    result.terms_.reserve(terms_.size());
+    std::uint64_t symbol_lanes = 0;
+    for (FactorId id = minus_one + 1;
+         id < atoms_.size() && id - (minus_one + 1) < packed_factor_count; ++id)
+      if (GiNaC::is_a<GiNaC::symbol>(atoms_[id]))
+        symbol_lanes |= std::uint64_t{3} << (2 * (id - minus_one - 1));
 
-    std::map<Monomial, std::vector<Piece>> expansions;
+    std::unordered_map<ProductKey, std::vector<Piece>, MonomialHash> expansions;
     for (const auto &[key, sum] : terms_) {
-      auto coefficient = sum.exact();
-      if (coefficient.is_zero())
+      if (sum.is_zero())
         continue;
-      ProductKey symbols;
-      Monomial composites;
-      for (auto id : key.factors()) {
-        if (symbol_ids[id] == uncached)
-          composites.push_back(id);
-        else
-          result.insert_factor(symbols, symbol_ids[id]);
+      ProductKey symbols, composites;
+      symbols.counts = key.counts & symbol_lanes;
+      composites.counts = key.counts & ~symbol_lanes;
+      for (auto id : key.overflow) {
+        auto &part =
+            GiNaC::is_a<GiNaC::symbol>(atoms_[id]) ? symbols : composites;
+        part.overflow.push_back(id);
       }
-      if (composites.empty()) {
-        result.append(symbols, Contribution(coefficient));
+      if (!composites.counts && composites.overflow.empty()) {
+        result.append_sum(symbols, sum);
         continue;
       }
       auto [cached, inserted] = expansions.try_emplace(composites);
       if (inserted) {
         GiNaC::ex expansion = 1;
-        for (auto id : composites)
-          expansion *= atoms_[id];
+        composites.for_each_power([&](FactorId id, std::size_t power) {
+          expansion *= GiNaC::pow(atoms_[id], power);
+        });
         expansion = expansion.expand();
         if (GiNaC::is_a<GiNaC::add>(expansion)) {
           for (const auto &term : expansion)
@@ -343,7 +395,7 @@ private:
         auto product = symbols;
         for (auto id : piece.symbols)
           result.insert_factor(product, id);
-        result.append(product, Contribution(coefficient * piece.coefficient));
+        result.append_sum(product, sum.scaled(piece.scale));
       }
     }
     return result.finish();
