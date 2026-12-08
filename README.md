@@ -83,6 +83,28 @@ int main() {
 
 The amplitude example simplifies an Antares-style rational term and reduces a Schouten combination to zero. The amplitude regression test evaluates the angle and square forms of a four-gluon tree amplitude at two exact rational scattering points. [C++ example](examples/amplitude_basis.cpp) · [Phase-space fixtures](tests/test_amplitudes.cpp)
 
+## Closed fermion traces in symbolic D
+
+After applying Feynman rules to a diagram, write each closed-line numerator as a sum of ordered gamma words with commuting coefficients. Spinach reduces these words on the CPU and returns an expanded GiNaC expression. For example, contracting the repeated index in the following trace gives `4*(2-D)*dot("p","q")`.
+
+```cpp
+#include <spinach/dirac.hpp>
+#include <spinach/tensor.hpp>
+
+int main() {
+    using namespace spinach;
+    GiNaC::symbol D("D");
+    GammaFactor mu{DiracKind::Index, "mu"};
+    GammaFactor p{DiracKind::Slash, "p"}, q{DiracKind::Slash, "q"};
+    const auto result = reduce_dirac_trace({mu, p, mu, q}, D);
+    return (result - 4 * (2 - D) * dot("p", "q")).expand().is_zero() ? 0 : 1;
+}
+```
+
+Use `reduce_dirac_sum` for a weighted numerator. It collects identical ordered words before tracing and combines equal products with exact coefficients. The default prescription supports paired anticommuting γ₅ insertions. For the ’t Hooft–Veltman prescription, supply an oriented physical four-frame. The C++ and YAML interfaces use the same trace conventions. [C++ and YAML examples](docs/reference/dirac.md) · [Reducer implementation](docs/reference/internal-design.md#closed-dirac-traces)
+
+On an Apple M3, the single 12-slash trace took 6.26 ms of median process CPU in Spinach and 5.89 ms in serial FORM 5.0.2. On the synthetic 8,192-term symbolic-D batch, the medians were 14.76 ms and 27.19 ms, respectively. Both measurements include startup and parsing. [FORM comparisons, peak memory and reproduction instructions](benchmarks/README.md)
+
 ## YAML CLI
 
 When CLI11 and yaml-cpp are available, the build also produces a `spinach` executable:
@@ -164,11 +186,10 @@ Implemented:
 - context-dependent mass-shell reductions for `dot(p, p)`
 - oriented chains with ordered slash and gamma insertions
 - alternating-bracket expansions for individual massless slash chains and four-dimensional Dirac traces of massless slashes
+- single closed fermion traces and weighted sums in symbolic dimension, with free and summed Lorentz indices
 - LaTeX-like display formatting via `format_latex`
 - regression tests for rational spinor terms, idempotent simplification, and Schouten reduction
 
 ## Roadmap
-
-Single closed fermion lines can also be reduced in symbolic dimension with `reduce_dirac_trace` or `reduce_dirac_trace_hv`. The CLI accepts the same inputs through `dirac_trace`. See the [conventions and example](docs/reference/dirac.md).
 
 Open algebra work includes open fermion chains and contractions between multiple traces, massive vector normalization and polarization sums, and further dimension-dependent tensor identities. Planned kinematics and interoperability work includes more general phase-space evaluation and a stable text format for reconstructed rational terms. [Full roadmap](docs/development/roadmap.md)

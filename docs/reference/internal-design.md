@@ -77,17 +77,44 @@ Chains use interned symbols with structured payloads rather than opaque pipe str
 
 ## Closed Dirac traces
 
-Before tracing a weighted sum, the reducer hashes each complete gamma word and adds the exact coefficients of matching words. The hash includes generator order, kind, and label. A bucket match still requires equality at every position.
+In `src/dirac.cpp`, `reduce_dirac_sum` groups ordered words, `Trace` generates their signed pairings, and `MonomialSum` collects the contributions and builds the returned `GiNaC::ex`. One call shares a dimension and a gamma-five prescription. [Trace conventions and public API](dirac.md)
 
-The pairing recursion carries a sign and a key representing the product of commuting factors. Each trace uses a contiguous buffer of gamma nodes. A branch temporarily unlinks the selected pair, applies any dummy-index substitution, and restores both before visiting the next partner. The factor table holds one GiNaC expression per distinct atom. For a sum of traces, one 64-bit word holds two-bit occurrence counts for the first 32 interned tensor factors. Entering and leaving a branch increments and decrements the appropriate count. Higher IDs and occurrences beyond three go into a sorted overflow vector. The packed word and overflow vector together form the exact monomial key. For a single word with distinct generators and a numeric coefficient, each pairing yields a unique product when the frame supplies no extra identities. The reducer stores these equal-length records contiguously. For products of five or more plain symbol factors on this path, it splits each record before the last three IDs. The next 15 matchings of the six remaining generators share a prefix product. A local table holds up to 2,048 suffix products keyed by the exact three IDs. GiNaC merges the two canonical partial products to construct the final monomial. Before constructing the sum on this path, the reducer orders term positions by the GiNaC hash of each product in four byte-wise radix passes. The public GiNaC sum constructor resolves equal hashes by comparing expressions and performs the final collection.
+### Group and prepare the words
 
-Before enumerating partners, the reducer checks for equal adjacent generators and for a repeated Lorentz index enclosing one generator. Cyclicity extends both checks across the ends of the trace. A contracted sandwich contributes the exact factor `2-D`. When two generators remain, the reducer appends their signed product directly.
+The group key is the entire ordered sequence of generator kinds and labels. A hash match triggers an element-by-element equality check. Spinach adds each group's coefficients in GiNaC and expands the resulting weight once. Even a word with zero net weight passes through validation.
 
-During recursion, a pair of generator IDs maps to an interned tensor factor. For IDs below 32, each trace context grows a table by rows as it encounters generators and fills symmetric entries on the first lookup. The full table uses 4 KiB. A pair containing a higher ID goes into a sparse hash table on demand. The dimension and HV frame are fixed for the cache’s lifetime, and the context also caches the factor for a contracted γμ X γ^μ sandwich with one intervening generator.
+For the anticommuting prescription, two γ₅ insertions contribute a minus sign for each ordinary generator between them. In the HV prescription the reducer drops adjacent γ₅ pairs and expands each remaining γ₅ into four physical frame slashes with a factor of *i*. The resulting words feed the same pairing code.
 
-During word accumulation, separate label tables assign generator IDs to slashes and Lorentz indices. For one- and two-byte names, each kind has a 64-slot lookup table. A hit compares both bytes and the length. A miss or longer name goes through the canonical label map, so collisions preserve generator identity. The reducer validates each new label and reuses an index-count buffer, clearing the indices touched by the previous word. For multiword sums, a bounded cache maps an exact scalar weight to its interned symbolic factor and signed numeric contributions. The hash table uses GiNaC expression equality to distinguish colliding weights. A miss after 128 stored weights starts a fresh cache. The word’s gamma-five sign selects the contribution to use. Integer sums use checked machine arithmetic while they fit in a signed long. An overflow, rational contribution, or larger integer promotes that monomial’s accumulator to GiNaC for exact addition.
+Slashes and Lorentz indices have separate label maps. Each kind also has a 64-slot table for one- and two-byte labels, with the complete bytes and length checked on each hit. Generator IDs persist across the batch. Each new word clears only the index counts touched by its predecessor. A multiword trace context caches up to 128 distinct prepared weights, including their symbolic factors and signed numeric contributions.
 
-After tracing, the reducer constructs the public GiNaC sum from the surviving products. For composite dimensions and weights, it expands each distinct product of composite factors once. When the expansion consists of numeric coefficients and symbol powers with small positive integer exponents, the reducer merges those powers with the tensor factors and collects equal monomials before constructing the GiNaC sum. Factor IDs stay stable through expansion, so a bit mask can separate ordinary symbols from composite factors in the packed key. The converter reads each distinct factor with its multiplicity directly from the key when constructing GiNaC products. It reuses one buffer of factor/exponent pairs across products. GiNaC sorts and combines each product’s factors. When at least two factors remain and every input base is a plain GiNaC symbol, the reducer marks the product evaluated with `hold()`. All exponents on this path are positive integers. A single remaining base or a symbol subclass goes through GiNaC’s evaluator. Small coefficients stay in machine integers during recollection, with exact arithmetic for larger products and sums. Other expressions use GiNaC’s general expansion. The [Dirac trace reference](dirac.md) gives the dimension and gamma-five conventions.
+### Generate signed pairings
+
+For an even word, pair its first generator with each remaining generator in order. Removing the pair leaves a shorter trace. The first partner contributes with a plus sign and each subsequent partner reverses the sign. For four slashed momenta the three branches give
+
+```text
+tr(slash(a) slash(b) slash(c) slash(d))
+  = 4 [(a·b)(c·d) − (a·c)(b·d) + (a·d)(b·c)].
+```
+
+A pair can also yield a metric, an indexed momentum, or the dimension. If a paired index has a second occurrence in the remaining word, the recursion substitutes the partner into that occurrence. The nodes occupy one contiguous buffer. Each branch restores its links, substituted ID and accumulated factors before visiting the next partner.
+
+Equal adjacent generators and a contracted sandwich with one intervening generator simplify before branching. Cyclicity allows either pattern to cross the trace boundary. The sandwich supplies the factor `2-D`, and the final two generators contribute their signed factor directly. Pair factors are interned for the lifetime of the trace context. Generator IDs below 32 use a symmetric direct lookup table of at most 4 KiB. Pairs with larger IDs use a sparse table.
+
+### Collect the mixed batch
+
+Different words and pairings can produce the same commuting product. `ProductKey` packs the first 32 factor multiplicities into a 64-bit word, two bits per factor. A sorted vector stores higher factor IDs and copies beyond the third. Both parts participate in equality. `CoefficientSum` uses checked signed-long addition and promotes to GiNaC arithmetic for overflow, larger integers or rational contributions.
+
+For a composite dimension such as `2-2*eps`, or a composite scalar weight, the converter expands each distinct product of composite factors once on the polynomial path. Stable factor IDs let it separate ordinary symbols with a bit mask, merge symbol powers into the native keys and collect the resulting terms. Expressions outside the supported polynomial form use GiNaC’s general expansion.
+
+The converter reads factor powers from the surviving keys into a reusable buffer. GiNaC sorts and combines each product. When at least two factors remain and the inputs are plain symbols with positive integer exponents, `hold()` records that the product is already evaluated. A single remaining base or a symbol subclass goes through GiNaC’s evaluator.
+
+### Materialize a single distinct-generator trace
+
+For one word with distinct generators, a numeric weight and no HV frame, every perfect matching yields a distinct monomial. Twelve distinct slashes produce 11 × 9 × 7 × 5 × 3 × 1 = 10,395 products, each with six factors. Spinach appends the fixed-width factor-ID records contiguously.
+
+For products with at least five plain symbol factors, `append_split_products` splits off the final three IDs. The 15 matchings of the remaining six generators share a prefix product. A local table caches up to 2,048 suffix products by their exact three IDs. GiNaC’s binary product constructor merges the two canonical pieces.
+
+Finally, four byte-wise radix passes order the term positions by their GiNaC product hashes. The temporary ordering buffers are released before GiNaC’s public sum constructor compares expressions, resolves hash ties and performs the final collection. Inputs that exceed the 32-bit position range go directly to the same constructor.
 
 ## Why not custom GiNaC classes yet?
 
