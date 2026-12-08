@@ -164,6 +164,25 @@ In the revised accumulator, 87 of 221 stacks entered the generator-label lookup 
 
 Serial FORM recorded 1,373/2,515 main-thread samples in execution (54.6%), 791 in compilation (31.5%) and 313 in loading (12.4%). Within execution, 711/1,373 samples included `TraceN` (51.8%) and 538 included `EndSort` (39.2%).
 
+## Short generator labels
+
+Against `0df80dc`, the 8,192-term symbolic-D batch spent **24.7% less thread CPU in the grouped-word loop**, from 2.402 ms to 1.808 ms. This interval covered all 4,943 collected words and excluded input grouping and final GiNaC conversion. Every measured run returned 4,448 summands.
+
+A separate diagnostic build recorded each factor passed to `generator_id` during normal reduction. After recording, it replayed all 37,308 calls in order against a fresh trace and summed the returned IDs. Both versions produced the checksum 104,293 each time. One pair of thread CPU clock reads bracketed the complete replay, which included cold insertions, subsequent lookups and the checksum. Recording, trace construction and destruction were outside the interval. Median replay time fell from **0.5993 ms to 0.0538 ms (91.0%, 11.1× faster)**. Replay traverses a contiguous recorded sequence, so its times should be interpreted independently of the grouped loop.
+
+For each diagnostic, four processes ran in candidate, baseline, baseline, candidate order. Dropping the first of each process's 32 iterations left 62 observations per build. The four grouped-loop medians were 1.956, 2.418, 2.363 and 1.706 ms. The four lookup-replay medians were 0.0539, 0.5977, 0.6004 and 0.0538 ms.
+
+| Sampled path | Ordered maps | Short-label tables |
+| --- | ---: | ---: |
+| Word accumulation / reducer | 244 / 1,356 (18.0%) | 222 / 1,278 (17.4%) |
+| Direct label tree lookup / accumulation | 82 / 244 (33.6%) | 0 / 222 (0%) |
+| Word emission / accumulation | 123 / 244 (50.4%) | 131 / 222 (59.0%) |
+| Final conversion / reducer | 362 / 1,356 (26.7%) | 317 / 1,278 (24.8%) |
+
+The release compiler inlined the short-label table lookup into accumulation. The zero in the tree row counts only visible tree frames. The separate replay captures the remaining cost of resolving IDs. Word emission accounted for more than half the candidate's accumulation samples. Final conversion was larger than accumulation in both release profiles.
+
+Serial FORM recorded 1,387/2,517 main-thread samples in execution (55.1%), 784 in statement compilation (31.1%) and 314 in loading (12.5%). Within execution, 712/1,387 samples included `TraceN` (51.3%) and 560 included `EndSort` (40.4%).
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.

@@ -520,7 +520,32 @@ private:
             Contribution(-coefficient)};
   }
 
+  struct LabelSlot {
+    std::uint32_t key = 0;
+    std::size_t id = 0;
+  };
+
   std::size_t generator_id(const GammaFactor &factor) {
+    // Pack up to two bytes and their length, including embedded zero bytes.
+    // The table index may collide; the complete key identifies a hit.
+    const auto length = factor.label.size();
+    if (length == 1 || length == 2) {
+      const auto first = static_cast<unsigned char>(factor.label[0]);
+      const unsigned second =
+          length == 2 ? static_cast<unsigned char>(factor.label[1]) : 0;
+      const auto key =
+          static_cast<std::uint32_t>((length << 16) | (second << 8) | first);
+      auto &slots =
+          factor.kind == DiracKind::Index ? index_slots_ : slash_slots_;
+      auto &slot = slots[(first + 17 * second) % slots.size()];
+      if (slot.key != key)
+        slot = {key, intern_generator(factor)};
+      return slot.id;
+    }
+    return intern_generator(factor);
+  }
+
+  std::size_t intern_generator(const GammaFactor &factor) {
     auto &ids = factor.kind == DiracKind::Index ? index_ids_ : slash_ids_;
     auto [it, added] = ids.try_emplace(factor.label, factors_.size());
     if (added) {
@@ -715,6 +740,7 @@ private:
   };
   std::unordered_map<GeneratorPair, FactorId, PairHash> sparse_pairs_;
   FactorId sandwich_factor_ = uncached;
+  std::array<LabelSlot, 64> index_slots_{}, slash_slots_{};
   std::map<std::string, std::size_t> index_ids_, slash_ids_;
   std::vector<unsigned char> index_counts_;
   std::vector<std::size_t> word_indices_;

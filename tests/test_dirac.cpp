@@ -132,6 +132,22 @@ int main() {
           {{GiNaC::pow(l2, 3) + m, {l, l, l, l, l, l, l, l, q, q}}}, D),
       4 * (GiNaC::pow(l2, 7) + m * GiNaC::pow(l2, 4)) * dot("q", "q"));
 
+  // These short names share a lookup slot. Keep the full byte sequence
+  // and the generator kind distinct when the slot is replaced repeatedly.
+  const std::vector<std::string> colliding{"a", "!", std::string("a\0", 2),
+                                           "long_generator"};
+  std::vector<WeightedTrace> collision_words;
+  GiNaC::ex collision_expected = 0;
+  for (const auto &name : colliding) {
+    const GammaFactor k{DiracKind::Slash, name}, i{DiracKind::Index, name};
+    collision_words.push_back({1, {k, k}});
+    collision_words.push_back({2, {i, k}});
+    collision_expected +=
+        4 * dot(name, name) + 8 * indexed_momentum(name, name);
+  }
+  require_equal(reduce_dirac_sum(std::move(collision_words), D),
+                collision_expected);
+
   // Grow one batch past the direct-lookup prefix. Each off-shell momentum
   // pairs with two different generators, in both orders across words.
   std::vector<WeightedTrace> many_labels;
