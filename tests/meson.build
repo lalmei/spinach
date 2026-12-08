@@ -54,6 +54,7 @@ test('chain', test_chain)
 test('massive', test_massive)
 test('kinematics', test_kinematics)
 test('tensor', test_tensor)
+test('transverse', executable('test_transverse', 'test_transverse.cpp', dependencies: spinach_dep))
 
 if build_cli
   test('cli_algebra', find_program('python3'),

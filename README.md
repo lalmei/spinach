@@ -160,6 +160,7 @@ Implemented:
 - same-momentum massive spinor contractions to symbolic masses and little-group epsilon tensors
 - exact massive-vector transversality for `dot(p, epsv(p, I, J, mu))`
 - unique metric contractions into explicit `epsv` Lorentz indices
+- a Euclidean transverse metric and exact rank-two angular average in `2 - 2 epsilon` transverse dimensions
 - context-dependent mass-shell reductions for `dot(p, p)`
 - oriented chains with ordered slash and gamma insertions
 - alternating-bracket expansions for individual massless slash chains and four-dimensional Dirac traces of massless slashes
@@ -168,4 +169,4 @@ Implemented:
 
 ## Roadmap
 
-Open algebra work includes general gamma-matrix contractions and traces, massive vector normalization and polarization sums, and dimensional regularization. Planned kinematics and interoperability work includes more general phase-space evaluation and a stable text format for reconstructed rational terms. [Full roadmap](docs/development/roadmap.md)
+Open algebra work includes general gamma-matrix contractions and traces, massive vector normalization and polarization sums, and further dimension-dependent tensor identities. Planned kinematics and interoperability work includes more general phase-space evaluation and a stable text format for reconstructed rational terms. [Full roadmap](docs/development/roadmap.md)
