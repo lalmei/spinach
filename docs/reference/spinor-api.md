@@ -252,3 +252,33 @@ if (lhs.is_equal(rhs)) {
 ```
 
 Avoid comparing printed strings, because printing is not a stable serialization format.
+
+## Transverse metric and angular average
+
+For spacetime dimension `D = 4 - 2 epsilon`, `TransverseSpace` uses a
+Euclidean transverse metric with trace `n = D - 2 = 2 - 2 epsilon`.
+The normalized angular average of the two components of one unit direction
+is `delta(i,j) / n`. For a vector of fixed transverse length, multiply this
+moment by its squared Euclidean length.
+
+```cpp
+GiNaC::symbol eps("epsilon"), i("i"), j("j"), B("B");
+spinach::TransverseSpace transverse(eps);
+auto Bij = GiNaC::indexed(B, transverse.index(i), transverse.index(j));
+auto projected = (transverse.average_unit_dyad(i, j) * Bij).simplify_indexed();
+```
+
+Here `projected` is the Born trace divided by `n`. Reuse the same GiNaC
+index symbols across factors. The transverse metric uses ordinary Euclidean
+indices and can be contracted with GiNaC's `simplify_indexed()`.
+
+For the source-reference axial form of the ordered NNLO kernel `Cij_C3`,
+hold the slow tensor and angular-independent weights fixed. In transverse
+components the first fast-spin factor is `B + n b1`, where `B` is the
+Euclidean Born trace and `b1` is minus the Born projection on the fast unit
+dyad. The second factor is `-1 + n kappa`, where `kappa` is the squared
+projection of the slow transverse direction on the fast one. Orthogonality
+of the slow vector to the null reference momentum gives
+`u² = -|u_perp|²`. The respective averages are `-B/n` and `1/n`.
+The transverse regression contracts each tensor independently at symbolic
+epsilon before any Laurent expansion.

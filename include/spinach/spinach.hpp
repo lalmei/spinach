@@ -16,4 +16,5 @@
 #include <spinach/spinor.hpp>
 #include <spinach/symbols.hpp>
 #include <spinach/tensor.hpp>
+#include <spinach/transverse.hpp>
 #include <spinach/version.hpp>
