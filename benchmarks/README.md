@@ -144,3 +144,16 @@ Spinach retained factor IDs during polynomial expansion and read multiplicities 
 The symbolic-D batch saved 6.3% and 8.7% of its end-to-end wall time. The conversion phase itself saved 2.53 ms of thread CPU per batch (36.0%). The [resource tables](final-conversion-resources.md) and [CSV](dirac-form-conversion2-m3.csv) report both runs for all fixtures. The [batch profile](profile-batch.md#direct-conversion-of-packed-powers-and-exact-coefficients) describes the direct phase measurements.
 
 Whole-process CPU in repeated in-memory runs varied on the shared host. An exploratory run of four processes per build, 32 batches per process, gave medians of 24.94 ms before and 26.35 ms after per batch. A follow-up used the same driver binary for both libraries, alternated their order in successive pairs, and measured eight batches per process. After two warmup pairs, the new build used less CPU in 13 of 16 pairs, saving a median paired 1.61 ms per batch. Both repeated drivers reread the input on each iteration.
+
+## Grouped-word accumulation
+
+The accumulator reuses prepared scalar weights and index counts between distinct gamma words. The following process wall times compare the previous Spinach build (`28de7e3`), the new accumulator, and serial FORM 5.0.2 on Apple M3. Each entry is the median of five interleaved measurements after a warmup. Both runs passed all 15 exact symbolic comparisons.
+
+| Run | Dimension | Previous Spinach, ms | New Spinach, ms | FORM, ms | Spinach time saved, ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | D | 41.29 | 38.84 | 46.18 | 2.45 |
+| First | 2−2ε | 47.78 | 41.95 | 63.64 | 5.83 |
+| Repeat | D | 43.91 | 37.05 | 47.35 | 6.86 |
+| Repeat | 2−2ε | 44.07 | 36.44 | 58.71 | 7.63 |
+
+The 8,192-term symbolic-D fixture saved 5.9% and 15.6% of its end-to-end wall time on the shared host. A second comparison ran eight symbolic-D batches per process with the same driver executable and switched the linked Spinach library. After two warmup pairs, the new build used less CPU in all 16 measured pairs. The median paired saving was 4.75 ms per batch. The [profile](profile-batch.md#grouped-word-accumulation) measures word accumulation separately. The [CPU and memory tables](word-accumulation-resources.md) and [timing CSV](dirac-form-word-accumulation-m3.csv) cover all fixtures.

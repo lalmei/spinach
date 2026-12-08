@@ -147,6 +147,21 @@ int main() {
   require_equal(reduce_dirac_sum(std::move(many_labels), D),
                 many_labels_expected);
 
+  // Reusing a scalar coefficient must preserve the gamma5 crossing sign
+  // and reset the dummy count for each word. More than 128 distinct weights
+  // exercise cache turnover within one batch.
+  std::vector<WeightedTrace> signed_words;
+  GiNaC::ex signed_expected = 0;
+  for (int i = 1; i <= 150; ++i) {
+    const auto label = "w" + std::to_string(i);
+    const GammaFactor k{DiracKind::Slash, label};
+    const auto weight = (m + i) * third;
+    signed_words.push_back({weight, {mu, mu, k, q}});
+    signed_words.push_back({weight, {five, k, five, q}});
+    signed_expected += 4 * weight * (D - 1) * dot("q", label);
+  }
+  require_equal(reduce_dirac_sum(std::move(signed_words), D), signed_expected);
+
   // Expand tr[gamma_mu (l/ + m) gamma_nu (l/ + q/ + m)] by linearity.
   const auto momentum_tensor =
       4 * (2 * indexed_momentum("l", "mu") * indexed_momentum("l", "nu") +

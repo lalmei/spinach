@@ -144,6 +144,26 @@ The uninstrumented release profiles count the outermost finalizer once, includin
 
 Serial FORM spent 1,387/2,430 main-thread samples in execution (57.1%), 725 in compilation (29.8%) and 292 in loading (12.0%). Within execution, 744/1,387 samples included `TraceN` (53.6%) and 546 included `EndSort` (39.4%).
 
+## Grouped-word accumulation
+
+Against `28de7e3`, median thread CPU time for the loop over 4,943 collected words fell **58.2%, from 8.859 ms to 3.703 ms**. All measured reductions of the 8,192-term symbolic-D batch returned 4,448 summands. The timer starts immediately before the loop and stops before `trace.finish()`. It includes coefficient expansion, word validation, weight preparation, recursive pairing and monomial accumulation. Grouping the input words and constructing the final GiNaC sum fall outside the interval.
+
+A separate instrumented batch counted 4,861 prepared-weight lookups after 82 words cancelled during grouping. The final map recorded 66 misses, one per distinct nonzero weight, and 4,795 hits (98.6%). A direct-slot prototype had 2,472 misses on the same batch because colliding weights evicted each other.
+
+The diagnostic builds used `clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)` and ran 32 batches per process. We discarded the first iteration of each process and pooled 62 observations per build. In candidate, baseline, baseline, candidate order the four process medians were 3.529, 8.655, 9.091 and 4.088 ms. Both diagnostic binaries were measured in the same run with the final bounded weight map in the candidate.
+
+| Sampled path | Previous accumulation | Revised accumulation |
+| --- | ---: | ---: |
+| Word accumulation / reducer | 541 / 1,496 (36.2%) | 221 / 1,229 (18.0%) |
+| Recursive emitter / word accumulation | 96 / 541 (17.7%) | 83 / 221 (37.6%) |
+| GiNaC division anywhere under word accumulation | 107 / 541 (19.8%) | 2 / 221 (0.9%) |
+| Direct generator-label tree lookup / word accumulation | 84 / 541 (15.5%) | 87 / 221 (39.4%) |
+| Final conversion / reducer | 308 / 1,496 (20.6%) | 305 / 1,229 (24.8%) |
+
+In the revised accumulator, 87 of 221 stacks entered the generator-label lookup directly, 84 entered `emit_word` (including its 83 recursive emitter samples), and five entered `prepare_weight` on a cache miss. The baseline performed weight preparation inline, so the division row counts stacks at any depth in both builds. Lookup and emission together account for 77.4% of the candidate's accumulation samples. Final GiNaC conversion was the larger of the two measured reducer stages.
+
+Serial FORM recorded 1,373/2,515 main-thread samples in execution (54.6%), 791 in compilation (31.5%) and 313 in loading (12.4%). Within execution, 711/1,373 samples included `TraceN` (51.8%) and 538 included `EndSort` (39.2%).
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.

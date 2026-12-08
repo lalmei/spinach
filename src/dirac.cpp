@@ -428,7 +428,10 @@ public:
     nodes_.clear();
     nodes_.reserve(input.size());
 
-    std::map<std::size_t, unsigned> index_counts;
+    // Reset only the indices touched by this word, including for sparse IDs.
+    for (auto id : word_indices_)
+      index_counts_[id] = 0;
+    word_indices_.clear();
     bool pending_gamma5 = false;
     int sign = 1;
     for (const auto &factor : input) {
@@ -440,17 +443,17 @@ public:
       }
       if (factor.kind != DiracKind::Index && factor.kind != DiracKind::Slash)
         throw std::invalid_argument("invalid Dirac factor kind");
-      validate_label(factor.label, factor.kind);
       if (pending_gamma5)
         sign = -sign;
-      const auto [it, inserted] = ids_.emplace(
-          std::make_pair(factor.kind, factor.label), factors_.size());
-      if (inserted)
-        factors_.push_back(factor);
-      const auto id = it->second;
-      if (is_index(id) && ++index_counts[id] > 2)
-        throw std::invalid_argument("Lorentz index occurs more than twice: " +
-                                    factor.label);
+      const auto id = generator_id(factor);
+      if (factor.kind == DiracKind::Index) {
+        auto &count = index_counts_[id];
+        if (count++ == 0)
+          word_indices_.push_back(id);
+        if (count > 2)
+          throw std::invalid_argument("Lorentz index occurs more than twice: " +
+                                      factor.label);
+      }
       nodes_.push_back({id, nullptr});
     }
     if (pending_gamma5)
@@ -465,8 +468,44 @@ public:
     product_.counts = 0;
     product_.overflow.clear();
     product_.overflow.reserve(1 + nodes_.size() / 2);
-    GiNaC::ex coefficient = sign * 4;
-    GiNaC::ex base = weight;
+    if (single_word_) {
+      emit_word(sign, prepare_weight(weight));
+      return;
+    }
+    // Retain common weights within this trace batch, with bounded storage for
+    // callers supplying a different symbolic coefficient for every word.
+    auto found = weights_.find(weight);
+    if (found == weights_.end()) {
+      if (weights_.size() == weight_cache_size)
+        weights_.clear();
+      found = weights_.emplace(weight, prepare_weight(weight)).first;
+    }
+    emit_word(sign, found->second);
+  }
+
+  GiNaC::ex finish() const { return sum_.finish(); }
+
+private:
+  struct PreparedWeight {
+    FactorId factor;
+    Contribution positive;
+    Contribution negative;
+  };
+
+  void emit_word(int sign, const PreparedWeight &prepared) {
+    if (prepared.factor != one)
+      sum_.insert_factor(product_, prepared.factor);
+    if (single_word_ && !nodes_.empty() && frame_products_.empty() &&
+        prepared.factor == one && nodes_.size() == factors_.size())
+      sum_.use_unique_pairings(nodes_.size() / 2);
+    for (std::size_t i = 1; i < nodes_.size(); ++i)
+      nodes_[i - 1].next = &nodes_[i];
+    GammaNode sentinel{0, nodes_.empty() ? nullptr : nodes_.data()};
+    emit(sentinel, sign < 0, prepared.positive, prepared.negative);
+  }
+
+  PreparedWeight prepare_weight(const GiNaC::ex &weight) {
+    GiNaC::ex coefficient = 4, base = weight;
     if (GiNaC::is_a<GiNaC::numeric>(base)) {
       coefficient *= base;
       base = 1;
@@ -477,21 +516,21 @@ public:
         base /= last;
       }
     }
-    if (!base.is_equal(1))
-      sum_.insert_factor(product_, sum_.intern(base));
-    if (single_word_ && !nodes_.empty() && frame_products_.empty() &&
-        base.is_equal(1) && nodes_.size() == ids_.size())
-      sum_.use_unique_pairings(nodes_.size() / 2);
-    for (std::size_t i = 1; i < nodes_.size(); ++i)
-      nodes_[i - 1].next = &nodes_[i];
-    GammaNode sentinel{0, nodes_.empty() ? nullptr : nodes_.data()};
-    emit(sentinel, false, Contribution(coefficient),
-         Contribution(-coefficient));
+    return {sum_.intern(base), Contribution(coefficient),
+            Contribution(-coefficient)};
   }
 
-  GiNaC::ex finish() const { return sum_.finish(); }
+  std::size_t generator_id(const GammaFactor &factor) {
+    auto &ids = factor.kind == DiracKind::Index ? index_ids_ : slash_ids_;
+    auto [it, added] = ids.try_emplace(factor.label, factors_.size());
+    if (added) {
+      validate_label(factor.label, factor.kind);
+      factors_.push_back(factor);
+      index_counts_.push_back(0);
+    }
+    return it->second;
+  }
 
-private:
   bool is_index(std::size_t id) const {
     return factors_[id].kind == DiracKind::Index;
   }
@@ -676,7 +715,11 @@ private:
   };
   std::unordered_map<GeneratorPair, FactorId, PairHash> sparse_pairs_;
   FactorId sandwich_factor_ = uncached;
-  std::map<std::pair<DiracKind, std::string>, std::size_t> ids_;
+  std::map<std::string, std::size_t> index_ids_, slash_ids_;
+  std::vector<unsigned char> index_counts_;
+  std::vector<std::size_t> word_indices_;
+  static constexpr std::size_t weight_cache_size = 128;
+  std::unordered_map<GiNaC::ex, PreparedWeight> weights_;
   MonomialSum sum_;
 };
 
@@ -776,7 +819,7 @@ reduce_dirac_sum(std::vector<WeightedTrace> terms, const GiNaC::ex &dimension,
     if (!added)
       it->second += term.coefficient;
   }
-  Trace trace(dimension, collected.size() == 1);
+  Trace trace(dimension, collected.size() <= 1);
   if (hv_frame)
     trace.set_frame(*hv_frame);
   for (const auto &[word, coefficient] : collected) {
