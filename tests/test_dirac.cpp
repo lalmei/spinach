@@ -76,6 +76,23 @@ int main() {
   require_equal(trace({l, l, l, l, l, l, l, q, l, q}),
                 4 * GiNaC::pow(l2, 3) * (2 * lq * lq - l2 * dot("q", "q")));
 
+  // Pair the first of ten distinct slashes explicitly. Each remaining
+  // eight-slash trace uses the ordinary product constructor.
+  std::vector<GammaFactor> distinct;
+  for (const char *name : {"a", "b", "z", "s", "t", "q", "r", "d", "k", "p"})
+    distinct.push_back({DiracKind::Slash, name});
+  const GiNaC::numeric signed_weight(-3, 7);
+  GiNaC::ex paired_sum = 0;
+  for (std::size_t i = 1; i < distinct.size(); ++i) {
+    std::vector<GammaFactor> rest(distinct.begin() + 1, distinct.end());
+    rest.erase(rest.begin() + (i - 1));
+    const auto pair = dot(distinct.front().label, distinct[i].label);
+    paired_sum += (i % 2 ? 1 : -1) * signed_weight * pair * trace(rest);
+  }
+  const auto ten_trace = reduce_dirac_sum({{signed_weight, distinct}}, D);
+  if (!ten_trace.is_equal(paired_sum.expand()))
+    throw std::runtime_error("distinct-slash sum has unexpected GiNaC structure");
+
   // Distinct input words can produce the same tensor monomial. Preserve a
   // small exact residual after combining large weights across their traces.
   const auto large = GiNaC::pow(GiNaC::numeric(2), 100);

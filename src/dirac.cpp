@@ -249,13 +249,24 @@ public:
       terms.emplace_back(product, coefficient);
     };
     if (unique_width_) {
-      auto id = unique_factors_.begin();
-      factors.reserve(unique_width_);
-      for (const auto &weight : unique_coefficients_) {
-        factors.clear();
-        for (std::size_t j = 0; j < unique_width_; ++j)
-          factors.emplace_back(atoms_[*id++], unit);
-        append_product(weight);
+      // Three trailing pairs share the first part across 15 consecutive
+      // matchings. Use the binary product constructor to merge two sorted
+      // GiNaC products when both parts contain at least two factors.
+      if (unique_width_ >= 5 &&
+          std::all_of(atoms_.begin() + minus_one + 1, atoms_.end(),
+                      [](const GiNaC::ex &atom) {
+                        return GiNaC::is_exactly_a<GiNaC::symbol>(atom);
+                      })) {
+        append_split_products(terms, unit);
+      } else {
+        auto id = unique_factors_.begin();
+        factors.reserve(unique_width_);
+        for (const auto &weight : unique_coefficients_) {
+          factors.clear();
+          for (std::size_t j = 0; j < unique_width_; ++j)
+            factors.emplace_back(atoms_[*id++], unit);
+          append_product(weight);
+        }
       }
       return GiNaC::dynallocate<GiNaC::add>(std::move(terms), constant);
     }
@@ -299,6 +310,54 @@ public:
   }
 
 private:
+  void append_split_products(GiNaC::epvector &terms,
+                             const GiNaC::ex &unit) const {
+    constexpr std::size_t suffix_width = 3;
+    using Tail = std::array<FactorId, suffix_width>;
+    struct TailHash {
+      std::size_t operator()(const Tail &ids) const noexcept {
+        std::size_t hash = 0;
+        for (auto id : ids)
+          hash = hash * 1000003 + id;
+        return hash;
+      }
+    };
+    std::unordered_map<Tail, GiNaC::ex, TailHash> suffixes;
+    // Every base is a plain symbol and every exponent is a positive integer.
+    // A product that collapsed to a single base still needs GiNaC evaluation.
+    const auto evaluated = [](GiNaC::mul &product) -> GiNaC::ex {
+      if (product.nops() >= 2)
+        product.hold();
+      return product;
+    };
+    GiNaC::epvector factors;
+    auto partial_product = [&](auto first, auto last) -> GiNaC::ex {
+      factors.clear();
+      for (; first != last; ++first)
+        factors.emplace_back(atoms_[*first], unit);
+      return evaluated(GiNaC::dynallocate<GiNaC::mul>(factors));
+    };
+    const auto prefix_size = unique_width_ - suffix_width;
+    GiNaC::ex prefix;
+    auto first = unique_factors_.begin();
+    for (const auto &weight : unique_coefficients_) {
+      const auto split = first + prefix_size;
+      if (first == unique_factors_.begin() ||
+          !std::equal(first, split, first - unique_width_))
+        prefix = partial_product(first, split);
+      const Tail tail{split[0], split[1], split[2]};
+      // Bound the number of retained GiNaC products on longer traces.
+      if (suffixes.size() == 2048)
+        suffixes.clear();
+      auto [entry, inserted] = suffixes.try_emplace(tail);
+      if (inserted)
+        entry->second = partial_product(tail.begin(), tail.end());
+      auto &product = GiNaC::dynallocate<GiNaC::mul>(prefix, entry->second);
+      terms.emplace_back(evaluated(product), weight);
+      first += unique_width_;
+    }
+  }
+
   void append_sum(const ProductKey &key, const CoefficientSum &sum) {
     auto [it, added] = terms_.try_emplace(key, sum);
     if (!added)
