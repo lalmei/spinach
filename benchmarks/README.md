@@ -90,3 +90,16 @@ The [pair lookup results](dirac-form-pair-lookup-m3.csv) compare the indexed cac
 | D = 2−2ε | Repeat | 139.24 | 98.94 | 68.78 | 57.2% |
 
 The [batch profile](profile-batch.md) records the lookup call counts and sampled cost. The mixed batch uses eight generator labels and exercises the direct table. A separate regression covers larger ID sets and reversed pairs in the sparse fallback.
+
+## Product-buffer insertion
+
+The packed-count reducer and the preceding `cda27dd` build ran the same fixtures against serial FORM 5.0.2. Both runs gave a zero symbolic difference on every fixture. The table gives wall-clock medians from five interleaved measurements. Gap closure is the elapsed time saved relative to the original difference between Spinach and FORM within that run.
+
+| Run | Dimension | Previous Spinach, ms | New Spinach, ms | FORM, ms | Previous gap closed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | D | 45.26 | 40.35 | 30.43 | 33.1% |
+| First | 2−2ε | 49.46 | 42.54 | 34.11 | 45.1% |
+| Repeat | D | 43.62 | 37.38 | 27.79 | 39.4% |
+| Repeat | 2−2ε | 48.83 | 43.07 | 33.85 | 38.5% |
+
+The [CPU and peak-memory tables](product-buffer-resources.md) cover all 15 fixtures in both runs. The [batch profile](profile-batch.md) compares recursion and final conversion costs. The mixed batch fits in the packed representation. Tests exercise larger multiplicities and higher factor IDs through the overflow vector.

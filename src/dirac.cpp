@@ -39,10 +39,34 @@ constexpr FactorId zero = 0, one = 1, minus_one = 2;
 // MonomialSum::intern reserves this value by checking the atom count.
 constexpr FactorId uncached = std::numeric_limits<FactorId>::max();
 
+// Keep multiplicities of the first 32 tensor factors in two-bit lanes.
+// Higher IDs and fourth or later occurrences use the sorted overflow vector.
+struct ProductKey {
+  std::uint64_t counts = 0;
+  Monomial overflow;
+
+  bool operator==(const ProductKey &other) const noexcept {
+    return counts == other.counts && overflow == other.overflow;
+  }
+
+  Monomial factors() const {
+    Monomial result;
+    FactorId factor = minus_one + 1;
+    for (auto lanes = counts; lanes; lanes >>= 2, ++factor)
+      result.insert(result.end(), lanes & 3, factor);
+    if (!overflow.empty()) {
+      const auto middle = result.size();
+      result.insert(result.end(), overflow.begin(), overflow.end());
+      std::inplace_merge(result.begin(), result.begin() + middle, result.end());
+    }
+    return result;
+  }
+};
+
 struct MonomialHash {
-  std::size_t operator()(const Monomial &factors) const noexcept {
-    std::size_t hash = 0;
-    for (auto id : factors)
+  std::size_t operator()(const ProductKey &key) const noexcept {
+    std::size_t hash = std::hash<std::uint64_t>{}(key.counts);
+    for (auto id : key.overflow)
       hash = hash * 1000003 + id;
     return hash;
   }
@@ -125,20 +149,40 @@ public:
   // these fixed-width records contiguously and skip the hash table.
   void use_unique_pairings(std::size_t width) { unique_width_ = width; }
 
-  // Keep hashed keys sorted as the path grows. Save offsets, since the
-  // vector's iterators would become invalid when a deeper branch inserts.
-  std::size_t insert_factor(Monomial &path, FactorId factor) const {
-    auto at = unique_width_
-                  ? path.end()
-                  : std::lower_bound(path.begin(), path.end(), factor);
-    const std::size_t position = at - path.begin();
-    path.insert(at, factor);
-    return position;
+  // A zero undo token indicates a packed count. Vector offsets are one-based.
+  std::size_t insert_factor(ProductKey &path, FactorId factor) const {
+    if (unique_width_) {
+      path.overflow.push_back(factor);
+      return path.overflow.size();
+    }
+    const auto lane = factor - (minus_one + 1);
+    if (lane < 32) {
+      const auto step = std::uint64_t{1} << (2 * lane);
+      const auto mask = 3 * step;
+      if ((path.counts & mask) != mask) {
+        path.counts += step;
+        return 0;
+      }
+    }
+    auto &extra = path.overflow;
+    auto at = std::lower_bound(extra.begin(), extra.end(), factor);
+    const auto offset = at - extra.begin();
+    extra.insert(at, factor);
+    return 1 + offset;
   }
 
-  void append(const Monomial &path, const Contribution &coefficient) {
+  static void remove_factor(ProductKey &path, FactorId factor,
+                            std::size_t undo) {
+    if (undo == 0)
+      path.counts -= std::uint64_t{1} << (2 * (factor - (minus_one + 1)));
+    else
+      path.overflow.erase(path.overflow.begin() + (undo - 1));
+  }
+
+  void append(const ProductKey &path, const Contribution &coefficient) {
     if (unique_width_) {
-      unique_factors_.insert(unique_factors_.end(), path.begin(), path.end());
+      unique_factors_.insert(unique_factors_.end(), path.overflow.begin(),
+                             path.overflow.end());
       unique_coefficients_.push_back(coefficient.exact);
       return;
     }
@@ -167,14 +211,15 @@ public:
     GiNaC::exvector general;
     if (expand_output_)
       general.reserve(terms_.size() + 1);
-    for (const auto &[key, sum] : terms_) {
+    for (const auto &[product_key, sum] : terms_) {
       const auto coefficient = sum.exact();
       if (coefficient.is_zero())
         continue;
-      if (key.empty()) {
+      if (product_key.counts == 0 && product_key.overflow.empty()) {
         constant += coefficient;
         continue;
       }
+      const auto key = product_key.factors();
       if (expand_output_) {
         // Calling code may supply a composite dimension or scalar weight.
         GiNaC::exvector product;
@@ -209,7 +254,7 @@ public:
 private:
   std::vector<GiNaC::ex> atoms_{0, 1, -1};
   std::map<GiNaC::ex, FactorId, GiNaC::ex_is_less> ids_;
-  std::unordered_map<Monomial, CoefficientSum, MonomialHash> terms_;
+  std::unordered_map<ProductKey, CoefficientSum, MonomialHash> terms_;
   bool expand_output_ = false;
   std::size_t unique_width_ = 0;
   Monomial unique_factors_;
@@ -268,8 +313,9 @@ public:
     // existing slots valid when later words introduce additional generators.
     const auto rows = std::min(factors_.size(), dense_pair_width);
     dense_pairs_.resize(rows * dense_pair_width, uncached);
-    product_.clear();
-    product_.reserve(1 + nodes_.size() / 2);
+    product_.counts = 0;
+    product_.overflow.clear();
+    product_.overflow.reserve(1 + nodes_.size() / 2);
     GiNaC::ex coefficient = sign * 4;
     GiNaC::ex base = weight;
     if (GiNaC::is_a<GiNaC::numeric>(base)) {
@@ -283,9 +329,9 @@ public:
       }
     }
     if (!base.is_equal(1))
-      product_.push_back(sum_.intern(base));
+      sum_.insert_factor(product_, sum_.intern(base));
     if (single_word_ && !nodes_.empty() && frame_products_.empty() &&
-        product_.empty() && nodes_.size() == ids_.size())
+        base.is_equal(1) && nodes_.size() == ids_.size())
       sum_.use_unique_pairings(nodes_.size() / 2);
     for (std::size_t i = 1; i < nodes_.size(); ++i)
       nodes_[i - 1].next = &nodes_[i];
@@ -356,7 +402,7 @@ private:
       emit(head, negative ^ reverse ^ (factor == minus_one), positive_weight,
            negative_weight);
       if (factor > minus_one)
-        product_.erase(product_.begin() + position);
+        sum_.remove_factor(product_, factor, position);
     };
 
     for (auto *prev = &before; prev->next && prev->next->next;
@@ -413,7 +459,7 @@ private:
   }
 
   std::vector<GammaNode> nodes_;
-  Monomial product_;
+  ProductKey product_;
   std::map<std::pair<std::string, std::string>, int> frame_products_;
   GiNaC::ex dimension_;
   bool single_word_;

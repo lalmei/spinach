@@ -74,6 +74,23 @@ In the candidate emitter, 142/707 samples (20.1%) entered product-vector inserti
 
 In serial FORM, execution accounted for 1,314/2,505 main-thread samples (52.5%), statement compilation for 861 (34.4%), and loading for 308 (12.3%). Within execution, 686/1,314 samples included `TraceN` (52.2%) and 469 included `EndSort` (35.7%).
 
+## Product multiplicities
+
+The baseline for this comparison is `cda27dd`. The candidate uses two bits per factor to carry small multiplicities in a 64-bit key. The disjoint row for insertion or copying counts a sampled stack once if it contains product insertion, vector insertion, or a recognized copy routine anywhere under the recursive emitter.
+
+| Sampled path | Sorted vector | Packed multiplicities |
+| --- | ---: | ---: |
+| Pairing and collection / reducer | 828 / 1,963 (42.2%) | 550 / 1,866 (29.5%) |
+| Insertion or copying / recursion | 267 / 828 (32.2%) | 30 / 550 (5.5%) |
+| Recognized copy routine / recursion | 175 / 828 (21.1%) | 0 / 550 (0%) |
+| Final conversion / reducer | 531 / 1,963 (27.1%) | 673 / 1,866 (36.1%) |
+
+Untimed counters traced the same 296,917 completed pairings in both builds. The previous reducer inserted and removed a factor 649,920 times each. Measuring the suffix length at insertion and erase showed 421,534 nonempty shifts in each direction, totaling 1,266,686 four-byte ID moves. The candidate handled all 649,920 insertion/undo pairs and all 4,757 initial coefficient factors with packed counts. The overflow vector received zero insertions on this fixture. These counters measure the path updates during tracing. Final conversion still materializes products from the packed keys.
+
+In the candidate sample, 30 recursive stacks entered the packed insertion helper. Inlining prevents attribution of a separate percentage to each count update and undo. Finalization was the larger of the two measured reducer stages. Of its 673 stacks, 227 (33.7%) entered `GiNaC::add::expand` directly and another 340 (50.5%) entered GiNaC expression, sum, or product constructors directly. A change in share can reflect time saved elsewhere; the interleaved wall-clock run measures the effect on the full job.
+
+The repeated serial FORM profile recorded 1,349/2,490 main-thread samples in execution (54.2%), 795 in compilation (31.9%), and 320 in loading (12.9%). Within execution, 697/1,349 samples included `TraceN` (51.7%) and 541 included `EndSort` (40.1%).
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.

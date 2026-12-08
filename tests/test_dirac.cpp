@@ -66,6 +66,11 @@ int main() {
   require_equal(trace({l, l, l, l, l, l, l, l, l, l, l, l}),
                 4 * GiNaC::pow(l2, 6));
 
+  // Three copies of l² fill the packed count. One of the remaining pairings
+  // contributes a fourth; its siblings must recover the original count.
+  require_equal(trace({l, l, l, l, l, l, l, q, l, q}),
+                4 * GiNaC::pow(l2, 3) * (2 * lq * lq - l2 * dot("q", "q")));
+
   // Distinct input words can produce the same tensor monomial. Preserve a
   // small exact residual after combining large weights across their traces.
   const auto large = GiNaC::pow(GiNaC::numeric(2), 100);
