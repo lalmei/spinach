@@ -42,6 +42,11 @@ def main(cli: str, four_point: str) -> None:
         )
         reject("dirac_trace: {dimension: D, word: [gamma5]}", "unpaired gamma5")
         reject("dirac_trace: {dimension: D, word: [], scheme: HV}", "unknown dirac_trace")
+        expect(
+            "dirac_trace: {dimension: D, terms: ["
+            "{coefficient: x, word: [{slash: p}, {slash: q}]}, "
+            "{coefficient: {neg: x}, word: [{slash: p}, {slash: q}]}]}", "0"
+        )
         chain = "expand_massless_chain: {chirality: square, chain: {chain: [a, p, b]}}"
         expect(chain, r"\langle p\,b\rangle [a\,p]", "--format", "latex")
         expr = "expression: {sij: [1, 2]}\nformat: latex\n"

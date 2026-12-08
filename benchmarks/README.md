@@ -8,7 +8,7 @@ meson compile -C build-dirac
 python3 benchmarks/dirac_bench.py --build build-dirac --batch 8192 --samples 5
 ```
 
-Both engines receive the same ordered gamma words, mass powers, and signed coefficients. Each timed invocation processes an entire case. The runner measures wall time from starting the executable through exit, including input parsing, trace reduction, and collection of the exact sum. It compiles the C++ driver once and checks symbolic equality before timing. Timed processes suppress result printing. The CSV gives the median wall time of five runs after one warmup, alternating engine order, and the largest peak resident memory across those runs. FORM can collect repeated input words during its initial sort. Spinach's driver reduces each input word before collecting the sum.
+Both engines receive the same ordered gamma words, mass powers, and signed coefficients. Each timed invocation processes an entire case. The runner measures wall time from starting the executable through exit, including input parsing, trace reduction, and collection of the exact sum. It compiles the C++ driver once and checks symbolic equality before timing. Timed processes suppress result printing. The CSV gives the median wall time of five runs after one warmup, rotating engine order, and the largest peak resident memory across those runs. FORM can collect repeated input words during its initial sort. Spinach collects the coefficients of identical ordered words for each gamma-five prescription before tracing.
 
 ## Workloads
 
@@ -22,4 +22,10 @@ For each case the runner translates Spinach's reduced tensor atoms to FORM synta
 
 ## Recorded run
 
-[Full benchmark output](dirac-form-m3.csv) records Apple M3 arm64, Apple clang 21.0.0, optimization level 3, GiNaC 1.8.10 and serial FORM 5.0.2. Small single-numerator timings include process startup. The twelve-slash and 8,192-word cases exercise large expressions and batch throughput, respectively.
+[Original benchmark output (before collection)](dirac-form-m3.csv) records Apple M3 arm64, Apple clang 21.0.0, optimization level 3, GiNaC 1.8.10 and serial FORM 5.0.2. Small single-numerator timings include process startup. The twelve-slash and 8,192-word cases exercise large expressions and batch throughput, respectively.
+
+The [collection benchmark](dirac-form-collected-m3.csv) includes an interleaved run of the original executable from commit `c53dfc8` as `Spinach-before`. To reproduce this control, compile the benchmark driver against the release library from that revision, keep that library on its runtime search path, and pass the executable to the new driver with `--baseline-runner /absolute/path/to/runner`.
+
+The 8,192 input rows contain 4,943 distinct ordered words. Exact cancellation removes another 82, giving 4,861 trace evaluations. The two-slash subset falls from 2,731 input rows to 104 surviving words, while the six-slash subset falls from 2,730 to 2,709. These lengths count momentum slashes before inserting contracted indices and gamma-five factors. In symbolic D, median wall time fell from 519.16 to 476.42 ms and peak RSS increased from 18.6 to 20.0 MiB. FORM took 28.21 ms. At D = 2−2ε the medians were 567.81 ms before collection, 488.42 ms after, and 35.17 ms for FORM.
+
+The [twelve-slash profiles](profile-slashes.md) break down the single-word case using sampled stacks from both engines.

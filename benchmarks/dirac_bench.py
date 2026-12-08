@@ -119,6 +119,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--form", default="form")
     parser.add_argument("--build", type=Path, default=Path("build"))
+    parser.add_argument(
+        "--baseline-runner", type=Path,
+        help="also time a previously built dirac_runner on the same input batches",
+    )
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--batch", type=int, default=1024)
     args = parser.parse_args()
@@ -176,9 +180,15 @@ def main():
                     )
                 job.write_text(form_job(rows, dim))
                 commands = {"Spinach": native + ["time"], "FORM": frm}
+                if args.baseline_runner:
+                    commands["Spinach-before"] = [
+                        args.baseline_runner.resolve(), "batch", dim, "time"
+                    ]
                 times = {key: [] for key in commands}
                 for i in range(args.samples + 1):
-                    for key in list(commands)[:: (-1 if i % 2 else 1)]:
+                    order = list(commands)
+                    offset = i % len(order)
+                    for key in order[offset:] + order[:offset]:
                         sample = measure(commands[key], work)
                         if i:  # discard first warmup
                             times[key].append(sample)

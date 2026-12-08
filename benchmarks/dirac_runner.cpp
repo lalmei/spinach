@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
     throw std::runtime_error("cannot open batch");
   std::set<std::string> momenta, indices;
   std::array<std::string, 4> frame{"e0", "e1", "e2", "e3"};
-  GiNaC::exvector terms;
+  std::vector<WeightedTrace> paired_terms, hv_terms;
   std::string line;
   while (std::getline(in, line)) {
     std::istringstream row(line);
@@ -43,15 +43,18 @@ int main(int argc, char **argv) {
         word.push_back({DiracKind::Slash, factor});
       }
     }
-    GiNaC::ex value;
+    WeightedTrace term{weight * GiNaC::pow(mass, mass_power), std::move(word)};
     if (mode == "hv") {
       momenta.insert(frame.begin(), frame.end());
-      value = reduce_dirac_trace_hv(word, dimension, frame);
-    } else
-      value = reduce_dirac_trace(word, dimension);
-    terms.push_back(weight * GiNaC::pow(mass, mass_power) * value);
+      hv_terms.push_back(std::move(term));
+    } else if (mode == "paired") {
+      paired_terms.push_back(std::move(term));
+    } else {
+      throw std::runtime_error("unknown gamma5 scheme");
+    }
   }
-  const GiNaC::ex sum = GiNaC::ex(GiNaC::add(std::move(terms))).expand();
+  const auto sum = reduce_dirac_sum(std::move(paired_terms), dimension) +
+                   reduce_dirac_sum(std::move(hv_terms), dimension, frame);
   if (std::string(argv[3]) == "verify") {
     // Translate public tensor atoms to FORM syntax for an exact difference.
     GiNaC::exmap names;

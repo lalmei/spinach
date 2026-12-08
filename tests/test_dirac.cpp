@@ -89,6 +89,24 @@ int main() {
   require_equal(hv({mu, five, mu, five}), 4 * (D - 8));
   require_equal(trace({mu, five, mu, five}), -4 * D);
 
+  // Only literally identical words in a common prescription may share a trace.
+  const std::vector<WeightedTrace> axial_sum{{m, {mu, five, mu, five}},
+                                             {1, {mu, five, mu, five}}};
+  require_equal(reduce_dirac_sum(axial_sum, D), -4 * D * (m + 1));
+  require_equal(reduce_dirac_sum(axial_sum, D, frame), 4 * (D - 8) * (m + 1));
+  require_equal(reduce_dirac_sum({{1, {mu, l}}, {-1, {slash_mu, l}}}, D),
+                trace({mu, l}) - trace({slash_mu, l}));
+  require_equal(
+      reduce_dirac_sum({{1, {mu, l, q, nu}}, {-1, {mu, q, l, nu}}}, D),
+      trace({mu, l, q, nu}) - trace({mu, q, l, nu}));
+  require_equal(reduce_dirac_sum({{m, {l, q}}, {-m, {l, q}}}, D), 0);
+  require_equal(reduce_dirac_sum({}, D), 0);
+  require_invalid([&] {
+    reduce_dirac_sum({}, D, std::array<std::string, 4>{"e0", "e1", "e1", "e3"});
+  });
+  require_invalid([&] { reduce_dirac_sum({{1, {five}}, {-1, {five}}}, D); });
+  require_invalid([&] { reduce_dirac_sum({{0, {mu, mu, mu}}}, D, frame); });
+
   require_invalid([&] { trace({five, mu, nu, l, q}); });
   require_invalid([&] { trace({mu, nu, mu, mu}); });
   require_invalid([&] { trace({{DiracKind::Gamma5, "mu"}, five}); });

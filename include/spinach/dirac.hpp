@@ -3,6 +3,7 @@
 #include <ginac/ginac.h>
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,20 @@ struct GammaFactor {
   DiracKind kind;    ///< Clifford generator type.
   std::string label; ///< Index or momentum name, empty for gamma5.
 };
+
+/// One scalar coefficient multiplying an ordered word on a closed fermion line.
+struct WeightedTrace {
+  GiNaC::ex coefficient;         ///< Commuting scalar multiplying the trace.
+  std::vector<GammaFactor> word; ///< Clifford generators in input order.
+};
+
+/// Sum identical ordered words' coefficients before reducing their traces.
+/// All terms share the supplied dimension and gamma5 prescription. Supply an
+/// oriented HV frame to select HV, or omit it for paired anticommuting gamma5.
+/// Invalid words raise even when their coefficients cancel.
+GiNaC::ex reduce_dirac_sum(
+    std::vector<WeightedTrace> terms, const GiNaC::ex &dimension,
+    const std::optional<std::array<std::string, 4>> &hv_frame = std::nullopt);
 
 /// Component of a momentum with a free Lorentz index.
 GiNaC::ex indexed_momentum(const std::string &momentum,

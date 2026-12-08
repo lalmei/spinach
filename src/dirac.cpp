@@ -6,6 +6,7 @@
 #include <map>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 namespace spinach {
@@ -35,7 +36,8 @@ public:
       }
   }
 
-  GiNaC::ex evaluate(const std::vector<GammaFactor> &input) {
+  GiNaC::ex evaluate(const std::vector<GammaFactor> &input,
+                     bool validate_only = false) {
     Word word;
     std::map<std::pair<DiracKind, std::string>, std::size_t> ids;
     std::map<std::size_t, unsigned> index_counts;
@@ -66,7 +68,7 @@ public:
     if (pending_gamma5)
       throw std::invalid_argument(
           "unpaired gamma5 requires a different dimensional prescription");
-    if (word.size() % 2)
+    if (validate_only || word.size() % 2)
       return 0;
     return (sign * reduce(word)).expand();
   }
@@ -163,9 +165,9 @@ GiNaC::ex reduce_dirac_trace(const std::vector<GammaFactor> &word,
   return Trace(dimension).evaluate(word);
 }
 
-GiNaC::ex reduce_dirac_trace_hv(const std::vector<GammaFactor> &word,
-                                const GiNaC::ex &dimension,
-                                const std::array<std::string, 4> &frame) {
+namespace {
+
+void validate_frame(const std::array<std::string, 4> &frame) {
   if (std::set<std::string>(frame.begin(), frame.end()).size() !=
       frame.size()) {
     throw std::invalid_argument("HV frame vectors must be distinct");
@@ -175,7 +177,12 @@ GiNaC::ex reduce_dirac_trace_hv(const std::vector<GammaFactor> &word,
       throw std::invalid_argument("invalid HV frame momentum label");
     }
   }
+}
 
+GiNaC::ex evaluate_hv(const std::vector<GammaFactor> &word,
+                      const GiNaC::ex &dimension,
+                      const std::array<std::string, 4> &frame,
+                      bool validate_only) {
   // In HV gamma5 squares to one. Remove adjacent pairs before introducing
   // the four physical frame slashes for each remaining insertion.
   std::vector<GammaFactor> compact;
@@ -204,7 +211,52 @@ GiNaC::ex reduce_dirac_trace_hv(const std::vector<GammaFactor> &word,
   }
   Trace trace(dimension);
   trace.set_frame(frame);
-  return (phase * trace.evaluate(expanded)).expand();
+  return (phase * trace.evaluate(expanded, validate_only)).expand();
+}
+
+} // namespace
+
+GiNaC::ex reduce_dirac_trace_hv(const std::vector<GammaFactor> &word,
+                                const GiNaC::ex &dimension,
+                                const std::array<std::string, 4> &frame) {
+  validate_frame(frame);
+  return evaluate_hv(word, dimension, frame, false);
+}
+
+GiNaC::ex
+reduce_dirac_sum(std::vector<WeightedTrace> terms, const GiNaC::ex &dimension,
+                 const std::optional<std::array<std::string, 4>> &hv_frame) {
+  if (hv_frame)
+    validate_frame(*hv_frame);
+  const auto less_word = [](const std::vector<GammaFactor> &a,
+                            const std::vector<GammaFactor> &b) {
+    return std::lexicographical_compare(
+        a.begin(), a.end(), b.begin(), b.end(),
+        [](const GammaFactor &left, const GammaFactor &right) {
+          return std::tie(left.kind, left.label) <
+                 std::tie(right.kind, right.label);
+        });
+  };
+  std::map<std::vector<GammaFactor>, GiNaC::ex, decltype(less_word)> collected(
+      less_word);
+  for (auto &term : terms) {
+    auto [it, added] =
+        collected.try_emplace(std::move(term.word), term.coefficient);
+    if (!added)
+      it->second += term.coefficient;
+  }
+  GiNaC::exvector reduced;
+  reduced.reserve(collected.size());
+  for (const auto &[word, coefficient] : collected) {
+    const auto weight = coefficient.expand();
+    const bool cancelled = weight.is_zero();
+    const auto trace = hv_frame
+                           ? evaluate_hv(word, dimension, *hv_frame, cancelled)
+                           : Trace(dimension).evaluate(word, cancelled);
+    if (!cancelled)
+      reduced.push_back(weight * trace);
+  }
+  return GiNaC::ex(GiNaC::add(std::move(reduced))).expand();
 }
 
 } // namespace spinach
