@@ -16,6 +16,21 @@ Within the 1,645 recursive samples, 505 (30.7%) entered `GiNaC::operator+=` dire
 
 Of 2,536 main-thread stacks, 1,370 (54.0%) were in `DoExecute`, 812 (32.0%) in `CompileStatement`, and 324 (12.8%) in `LoadStatement`. Within execution, 701 of 1,370 stacks (51.2%) included `TraceN` and 535 (39.1%) included `EndSort`. This fixture contains thousands of short input rows, so reading and compiling the input accounts for more of FORM's time than in the twelve-slash profile.
 
+## Checked integer coefficient accumulation
+
+The baseline here is the native monomial reducer from `b4c3b05`. The candidate keeps a running machine integer when the coefficient and its updated total fit, and promotes to exact GiNaC arithmetic when needed. Both native profiles used the same release configuration and the same symbolic-D batch.
+
+| Sampled path | Baseline | Checked accumulator |
+| --- | ---: | ---: |
+| Batch reducer / main thread | 2,099 / 2,267 (92.6%) | 2,066 / 2,275 (90.8%) |
+| Recursive pairing and collection / reducer | 1,595 / 2,099 (76.0%) | 1,439 / 2,066 (69.7%) |
+| Final conversion / reducer | 230 / 2,099 (11.0%) | 297 / 2,066 (14.4%) |
+| Direct calls into GiNaC coefficient addition / recursion | 475 / 1,595 (29.8%) | 0 / 1,439 (0%) |
+
+No candidate stack inside the emitter included `GiNaC::operator+=`. The signed integer weights in this fixture exercise the native path. In the candidate sample, 265 of the 1,439 recursive samples entered `operator new` directly (18.4%), 234 entered `pair_factor` (16.3%), 216 entered `_xzm_free_main` (15.0%), and 177 entered `memmove` (12.3%). These entry paths are disjoint. Sample shares identify where time is spent within each build. The interleaved benchmark measures the change in elapsed time.
+
+In the repeated FORM profile, 1,427 of 2,561 main-thread samples (55.7%) were in execution. Compiling statements accounted for 779 samples (30.4%) and loading them for 323 (12.6%). Within execution, 746 of 1,427 samples were in `TraceN` (52.3%) and 544 were in `EndSort` (38.1%).
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.

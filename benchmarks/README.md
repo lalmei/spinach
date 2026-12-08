@@ -53,3 +53,14 @@ The [native monomial run](dirac-form-native-m3.csv) compares this implementation
 | 8,192 words, D = 2−2ε | 338.37 | 95.21 | 33.20 | 79.7% |
 
 The gap closed is the Spinach time saved divided by the previous Spinach time minus the FORM time in the same run. See the [twelve-slash profile](profile-slashes.md) and [symbolic-D batch profile](profile-batch.md) for the before-and-after sampling results.
+
+## Exact coefficient accumulation
+
+The [coefficient benchmark](dirac-form-coefficients-m3.csv) uses the compact monomial reducer from `b4c3b05` as its interleaved control. All 15 updated results matched FORM exactly. Five-run median process times on Apple M3 were:
+
+| 8,192-term batch | Previous Spinach, ms | Checked integer accumulation, ms | FORM, ms | Previous gap closed |
+| --- | ---: | ---: | ---: | ---: |
+| Symbolic D | 90.78 | 71.33 | 27.51 | 30.7% |
+| D = 2−2ε | 99.04 | 79.72 | 33.97 | 29.7% |
+
+The batch uses signed integer multipliers. Large and fractional coefficients exercise the exact fallback in the regression suite. The [repeated batch profile](profile-batch.md) compares identical inputs before and after this change.

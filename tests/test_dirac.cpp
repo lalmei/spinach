@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -65,6 +66,25 @@ int main() {
   require_equal(
       reduce_dirac_sum({{large * m, {l, q}}, {(third - large) * m, {q, l}}}, D),
       4 * third * m * lq);
+  // Two differently ordered traces contribute to the same scalar. Each
+  // contribution fits in a long, while their positive/negative sum does not.
+  const GiNaC::numeric boundary(std::numeric_limits<long>::max() / 4);
+  for (int sign : {-1, 1}) {
+    const auto weight = sign * boundary;
+    require_equal(reduce_dirac_sum({{weight, {l, q}}, {weight, {q, l}}}, D),
+                  8 * weight * lq);
+  }
+  require_equal(reduce_dirac_sum({{boundary, {l, q}},
+                                  {boundary, {q, l}},
+                                  {third - 2 * boundary, {five, five, l, q}}},
+                                 D),
+                4 * third * lq);
+  // Exercise both orders of mixed integer/rational accumulation.
+  for (const auto &weight : {GiNaC::ex(1), GiNaC::ex(third)}) {
+    require_equal(
+        reduce_dirac_sum({{weight, {l, q}}, {1 + third - weight, {q, l}}}, D),
+        4 * (1 + third) * lq);
+  }
   // The outside coefficient and the index dimension may both expand and
   // combine with a generated tensor factor when materialized.
   require_equal(

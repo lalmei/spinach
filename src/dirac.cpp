@@ -11,6 +11,7 @@
 #include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 
 namespace spinach {
 namespace {
@@ -42,6 +43,58 @@ struct MonomialHash {
   }
 };
 
+// Convert once per signed word weight, before the pairing recursion.
+struct Contribution {
+  GiNaC::ex exact;
+  std::optional<long> integer;
+
+  explicit Contribution(const GiNaC::ex &weight) : exact(weight) {
+    const auto &number = GiNaC::ex_to<GiNaC::numeric>(weight);
+    static const GiNaC::numeric low(std::numeric_limits<long>::min());
+    static const GiNaC::numeric high(std::numeric_limits<long>::max());
+    if (number.is_integer() && number.compare(low) >= 0 &&
+        number.compare(high) <= 0)
+      integer = number.to_long();
+  }
+};
+
+class CoefficientSum {
+public:
+  explicit CoefficientSum(const Contribution &term) {
+    if (term.integer)
+      value_ = *term.integer;
+    else
+      value_ = term.exact;
+  }
+
+  void add(const Contribution &term) {
+    if (auto *small = std::get_if<long>(&value_)) {
+      if (term.integer) {
+        const long increment = *term.integer;
+        if ((increment >= 0 &&
+             *small <= std::numeric_limits<long>::max() - increment) ||
+            (increment < 0 &&
+             *small >= std::numeric_limits<long>::min() - increment)) {
+          *small += increment;
+          return;
+        }
+      }
+      value_ = GiNaC::ex(*small) + term.exact;
+    } else {
+      std::get<GiNaC::ex>(value_) += term.exact;
+    }
+  }
+
+  GiNaC::ex exact() const {
+    if (const auto *small = std::get_if<long>(&value_))
+      return GiNaC::ex(*small);
+    return std::get<GiNaC::ex>(value_);
+  }
+
+private:
+  std::variant<long, GiNaC::ex> value_;
+};
+
 class MonomialSum {
 public:
   FactorId intern(const GiNaC::ex &atom) {
@@ -67,17 +120,17 @@ public:
   // these fixed-width records contiguously and skip the hash table.
   void use_unique_pairings(std::size_t width) { unique_width_ = width; }
 
-  void append(const Monomial &path, const GiNaC::ex &coefficient) {
+  void append(const Monomial &path, const Contribution &coefficient) {
     if (unique_width_) {
       unique_factors_.insert(unique_factors_.end(), path.begin(), path.end());
-      unique_coefficients_.push_back(coefficient);
+      unique_coefficients_.push_back(coefficient.exact);
       return;
     }
     Monomial key(path);
     std::sort(key.begin(), key.end());
     auto [it, added] = terms_.try_emplace(std::move(key), coefficient);
     if (!added)
-      it->second += coefficient;
+      it->second.add(coefficient);
   }
 
   GiNaC::ex finish() const {
@@ -100,7 +153,8 @@ public:
     GiNaC::exvector general;
     if (expand_output_)
       general.reserve(terms_.size() + 1);
-    for (const auto &[key, coefficient] : terms_) {
+    for (const auto &[key, sum] : terms_) {
+      const auto coefficient = sum.exact();
       if (coefficient.is_zero())
         continue;
       if (key.empty()) {
@@ -141,7 +195,7 @@ public:
 private:
   std::vector<GiNaC::ex> atoms_{0, 1, -1};
   std::map<GiNaC::ex, FactorId, GiNaC::ex_is_less> ids_;
-  std::unordered_map<Monomial, GiNaC::ex, MonomialHash> terms_;
+  std::unordered_map<Monomial, CoefficientSum, MonomialHash> terms_;
   bool expand_output_ = false;
   std::size_t unique_width_ = 0;
   Monomial unique_factors_;
@@ -213,7 +267,8 @@ public:
     if (single_word_ && !word.empty() && frame_products_.empty() &&
         product.empty() && word.size() == ids_.size())
       sum_.use_unique_pairings(word.size() / 2);
-    emit(word, false, product, coefficient, -coefficient);
+    emit(word, false, product, Contribution(coefficient),
+         Contribution(-coefficient));
   }
 
   GiNaC::ex finish() const { return sum_.finish(); }
@@ -247,8 +302,8 @@ private:
   }
 
   void emit(const Word &word, bool negative, Monomial &product,
-            const GiNaC::ex &positive_weight,
-            const GiNaC::ex &negative_weight) {
+            const Contribution &positive_weight,
+            const Contribution &negative_weight) {
     if (word.empty()) {
       sum_.append(product, negative ? negative_weight : positive_weight);
       return;
