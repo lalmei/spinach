@@ -221,3 +221,16 @@ The seeded 8,192-term symbolic-D batch contains 4,943 distinct ordered gamma wor
 | Three phases together | 8.890 | 5.024 |
 
 The combined row takes the median of each batch’s total. Grouping saved 3.872 ms. Final expression construction accounts for about 53% of the profiled reducer time with hashing. The [whole-process measurements](hash-grouping-resources.md) also include input, process startup and teardown.
+
+## GiNaC product construction and final sum
+
+We placed thread CPU timers around the product-building loop and around construction of the final GiNaC sum, including conversion to an evaluated expression. The product interval includes reading factors and coefficients, constructing each product, and appending it to the term vector. Sorting or hashing a product for the first time inside the final sum is charged to that sum. The remaining finalization time includes polynomial expansion, native recollection, and local cleanup. File parsing, grouping gamma words and trace pairing fall outside these timers.
+
+| Workload | Build | Products (ms) | Final sum (ms) | Other finalization (ms) | Total finalization (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 8,192 terms, symbolic D | Before | 2.371 | 0.902 | 0.456 | 3.773 |
+| 8,192 terms, symbolic D | After | 1.473 | 0.915 | 0.467 | 2.910 |
+| Single 12-slash trace | Before | 5.827 | 2.170 | 0.021 | 8.021 |
+| Single 12-slash trace | After | 3.406 | 2.160 | 0.024 | 5.649 |
+
+Each entry is a median over 80 warm reductions. Four processes per build ran each fixture 21 times in alternating blocks, discarding the first reduction in each process. The total column takes the median of the per-reduction totals. Each iteration produced 4,448 output terms for the batch and 10,395 for the single trace. Product construction saved 0.898 ms per batch and 2.421 ms per single trace. [Recorded phase times](dirac-product-sum-phases-m3.csv)

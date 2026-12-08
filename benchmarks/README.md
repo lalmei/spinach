@@ -20,6 +20,18 @@ Both engines receive the same ordered gamma words, mass powers, and signed coeff
 
 For each case the runner translates Spinach's reduced tensor atoms to FORM syntax and requires the exact expanded difference against FORM's own `TraceN` result to vanish. For paired anticommuting γ5, FORM reduces the paired built-in insertions. For HV, FORM traces the expanded frame definition and applies orthonormality. The `eps` rows specialize the Lorentz dimension to 2 − 2ε with tr(1) = 4. In the C++ process ε is supplied in the dimension argument. FORM substitutes it after `TraceN`. Physical HV benchmarks use symbolic D.
 
+## CPU and memory overview after optimizing GiNaC products
+
+Apple M3, GiNaC 1.8.10, serial FORM 5.0.2. Each number is the median of 36 fresh processes for that engine and workload. CPU includes startup, input parsing, algebra, and teardown. RSS is each process’s peak resident memory.
+
+| Workload | Spinach CPU before → after (ms) | FORM CPU (ms) | Spinach RSS before → after (MiB) | FORM RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| 8,192 terms, symbolic D | 23.06 → 22.64 | 39.35 | 9.75 → 9.70 | 10.52 |
+| 8,192 terms, D = 2−2ε | 22.34 → 21.71 | 48.15 | 9.27 → 9.25 | 12.73 |
+| Single 12-slash trace, symbolic D | 20.88 → 17.71 | 12.35 | 6.81 → 6.81 | 5.62 |
+
+The product loop saved 38% of its CPU on the symbolic-D batch and 42% on the single trace. For the single trace, the gap between Spinach’s and FORM’s median whole-process CPU fell from 8.52 ms to 5.35 ms. Both full suites passed all 15 exact FORM checks. [Phase profile](profile-batch.md#ginac-product-construction-and-final-sum) · [Full resource tables, wall times and paired results](product-sum-resources.md)
+
 ## Recorded run
 
 [Original benchmark output (before collection)](dirac-form-m3.csv) records Apple M3 arm64, Apple clang 21.0.0, optimization level 3, GiNaC 1.8.10 and serial FORM 5.0.2. Small single-numerator timings include process startup. The twelve-slash and 8,192-word cases exercise large expressions and batch throughput, respectively.
