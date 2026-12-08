@@ -9,6 +9,7 @@
 /// @endcode
 
 #include <spinach/chain.hpp>
+#include <spinach/dirac.hpp>
 #include <spinach/format.hpp>
 #include <spinach/kinematics.hpp>
 #include <spinach/massive.hpp>

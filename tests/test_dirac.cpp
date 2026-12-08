@@ -1,0 +1,98 @@
+#include <spinach/dirac.hpp>
+#include <spinach/tensor.hpp>
+
+#include <array>
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+void require_equal(const GiNaC::ex &actual, const GiNaC::ex &expected) {
+  if (!(actual - expected).expand().is_zero()) {
+    std::cerr << "expected: " << expected << "\nactual:   " << actual << '\n';
+    std::abort();
+  }
+}
+template <class Operation> void require_invalid(Operation operation) {
+  try {
+    operation();
+  } catch (const std::invalid_argument &) {
+    return;
+  }
+  std::cerr << "expected std::invalid_argument\n";
+  std::abort();
+}
+} // namespace
+
+int main() {
+  using namespace spinach;
+  const GiNaC::symbol D("D"), eps("eps"), m("m");
+  const GammaFactor mu{DiracKind::Index, "mu"}, nu{DiracKind::Index, "nu"};
+  const GammaFactor rho{DiracKind::Index, "rho"};
+  const GammaFactor l{DiracKind::Slash, "l"}, q{DiracKind::Slash, "q"};
+  const GammaFactor five{DiracKind::Gamma5, ""};
+  const auto trace = [&](std::vector<GammaFactor> word) {
+    return reduce_dirac_trace(word, D);
+  };
+  const auto l2 = dot("l", "l");
+  const auto lq = dot("l", "q");
+  const auto g = metric("mu", "nu");
+  require_equal(trace({}), 4);
+  require_equal(trace({l, mu, q}), 0);
+  require_equal(trace({mu, mu}), 4 * D);
+  require_equal(trace({mu, l, mu, q}), 4 * (2 - D) * lq);
+  require_equal(reduce_dirac_trace({mu, l, mu, q}, 2 - 2 * eps), 8 * eps * lq);
+  require_equal(trace({mu, nu, mu, nu}), 4 * D * (2 - D));
+  // The contracted pair straddles three insertions and one more at the seam.
+  const GammaFactor r{DiracKind::Slash, "r"}, s{DiracKind::Slash, "s"};
+  require_equal(trace({mu, l, q, r, mu, s}),
+                4 * (2 - D) *
+                    (lq * dot("r", "s") - dot("l", "r") * dot("q", "s") +
+                     dot("l", "s") * dot("q", "r")));
+  // Equal spellings in different index spaces do not create dummy indices.
+  const GammaFactor slash_mu{DiracKind::Slash, "mu"};
+  require_equal(trace({mu, slash_mu}), 4 * indexed_momentum("mu", "mu"));
+  require_equal(trace({mu, nu, rho, nu, mu, q}),
+                4 * (2 - D) * (2 - D) * indexed_momentum("q", "rho"));
+  require_equal(trace({l, l, l, l, l, l, l, l, l, l, l, l}),
+                4 * GiNaC::pow(l2, 6));
+
+  // Expand tr[gamma_mu (l/ + m) gamma_nu (l/ + q/ + m)] by linearity.
+  const auto momentum_tensor =
+      4 * (2 * indexed_momentum("l", "mu") * indexed_momentum("l", "nu") +
+           indexed_momentum("l", "mu") * indexed_momentum("q", "nu") +
+           indexed_momentum("q", "mu") * indexed_momentum("l", "nu") -
+           g * (l2 + lq));
+  const auto vector =
+      trace({mu, l, nu, l}) + trace({mu, l, nu, q}) +
+      m * (trace({mu, l, nu}) + trace({mu, nu, l}) + trace({mu, nu, q})) +
+      m * m * trace({mu, nu});
+  require_equal(vector, momentum_tensor + 4 * m * m * g);
+  const auto axial =
+      trace({mu, five, l, nu, five, l}) + trace({mu, five, l, nu, five, q}) +
+      m * (trace({mu, five, l, nu, five}) + trace({mu, five, nu, five, l}) +
+           trace({mu, five, nu, five, q})) +
+      m * m * trace({mu, five, nu, five});
+  require_equal(axial, momentum_tensor - 4 * m * m * g);
+  require_equal(trace({five, five, five, five}), 4);
+  // The HV frame is orthonormal with signature (+---) and fixed orientation.
+  const std::array<std::string, 4> frame{"e0", "e1", "e2", "e3"};
+  const GammaFactor e0{DiracKind::Slash, "e0"}, e1{DiracKind::Slash, "e1"};
+  const GammaFactor e2{DiracKind::Slash, "e2"}, e3{DiracKind::Slash, "e3"};
+  const auto hv = [&](std::vector<GammaFactor> word) {
+    return reduce_dirac_trace_hv(word, D, frame);
+  };
+  require_equal(hv({five, e0, e1, e2, e3}), -4 * GiNaC::I);
+  require_equal(hv({five, e1, e0, e2, e3}), 4 * GiNaC::I);
+  require_equal(hv({five, five}), 4);
+  require_equal(hv({mu, five, mu, five}), 4 * (D - 8));
+  require_equal(trace({mu, five, mu, five}), -4 * D);
+
+  require_invalid([&] { trace({five, mu, nu, l, q}); });
+  require_invalid([&] { trace({mu, nu, mu, mu}); });
+  require_invalid([&] { trace({{DiracKind::Gamma5, "mu"}, five}); });
+  require_invalid([&] {
+    reduce_dirac_trace_hv({five, five}, D, {"e0", "e1", "e1", "e3"});
+  });
+}

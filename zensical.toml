@@ -12,6 +12,7 @@ nav = [
   { Reference = [
     { "Spinor API" = "reference/spinor-api.md" },
     { "C++ API (generated)" = "reference/api/index.md" },
+    { "Closed fermion traces" = "reference/dirac.md" },
     { Simplification = "reference/simplification.md" },
     { "Internal Design" = "reference/internal-design.md" },
   ] },

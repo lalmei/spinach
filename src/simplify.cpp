@@ -248,7 +248,10 @@ bool count_lorentz_indices(const GiNaC::ex &factor,
       return false;
     }
   }
-  if (const auto tensor = parse_metric(factor)) {
+  const auto symbol = parse_spinor_symbol(factor);
+  if (symbol && symbol->kind == SpinorSymbolKind::IndexedMomentum) {
+    ++counts[symbol->second];
+  } else if (const auto tensor = parse_metric(factor)) {
     ++counts[tensor->first];
     ++counts[tensor->second];
   } else if (const auto vector = parse_massive_vector(factor)) {
@@ -615,6 +618,7 @@ GiNaC::ex simplify_leaf(const GiNaC::ex &expr) {
   case SpinorSymbolKind::MassiveSquare:
     return simplify_massive_bracket(expr);
   case SpinorSymbolKind::Mass:
+  case SpinorSymbolKind::IndexedMomentum:
     return expr;
   case SpinorSymbolKind::LittleGroupEpsilon:
     return simplify_little_group_epsilon(expr);

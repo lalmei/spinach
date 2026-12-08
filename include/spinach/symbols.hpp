@@ -23,6 +23,7 @@ enum class SpinorSymbolKind {
   MassiveVector,      ///< Massive vector polarization symbol.
   LorentzDot,         ///< Lorentz dot product symbol.
   Metric,             ///< Lorentz metric tensor symbol.
+  IndexedMomentum,    ///< Momentum component with a free Lorentz index.
 };
 
 /// @brief Parsed interned Spinach symbol metadata.

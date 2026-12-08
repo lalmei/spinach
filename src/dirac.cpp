@@ -1,0 +1,210 @@
+#include <spinach/dirac.hpp>
+#include <spinach/symbols.hpp>
+#include <spinach/tensor.hpp>
+
+#include <algorithm>
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <utility>
+
+namespace spinach {
+namespace {
+
+void validate_label(const std::string &label, DiracKind kind) {
+  if (label.empty() || label.find(',') != std::string::npos)
+    throw std::invalid_argument(
+        "Dirac labels must be nonempty and exclude comma");
+  if (kind == DiracKind::Slash && label.find(':') != std::string::npos)
+    throw std::invalid_argument("momentum labels must exclude colon");
+}
+
+// IDs encode the kind and label together. A momentum and index may have the
+// same spelling without participating in an Einstein contraction.
+using Word = std::vector<std::size_t>;
+
+class Trace {
+public:
+  explicit Trace(const GiNaC::ex &dimension) : dimension_(dimension) {}
+
+  void set_frame(const std::array<std::string, 4> &frame) {
+    for (std::size_t i = 0; i < frame.size(); ++i)
+      for (std::size_t j = i; j < frame.size(); ++j) {
+        auto labels = std::minmax(frame[i], frame[j]);
+        frame_products_[labels] = i == j ? (i == 0 ? 1 : -1) : 0;
+      }
+  }
+
+  GiNaC::ex evaluate(const std::vector<GammaFactor> &input) {
+    Word word;
+    std::map<std::pair<DiracKind, std::string>, std::size_t> ids;
+    std::map<std::size_t, unsigned> index_counts;
+    bool pending_gamma5 = false;
+    int sign = 1;
+    for (const auto &factor : input) {
+      if (factor.kind == DiracKind::Gamma5) {
+        if (!factor.label.empty())
+          throw std::invalid_argument("gamma5 takes no label");
+        pending_gamma5 = !pending_gamma5;
+        continue;
+      }
+      if (factor.kind != DiracKind::Index && factor.kind != DiracKind::Slash)
+        throw std::invalid_argument("invalid Dirac factor kind");
+      validate_label(factor.label, factor.kind);
+      if (pending_gamma5)
+        sign = -sign;
+      const auto [it, inserted] = ids.emplace(
+          std::make_pair(factor.kind, factor.label), factors_.size());
+      if (inserted)
+        factors_.push_back(factor);
+      const auto id = it->second;
+      if (is_index(id) && ++index_counts[id] > 2)
+        throw std::invalid_argument("Lorentz index occurs more than twice: " +
+                                    factor.label);
+      word.push_back(id);
+    }
+    if (pending_gamma5)
+      throw std::invalid_argument(
+          "unpaired gamma5 requires a different dimensional prescription");
+    if (word.size() % 2)
+      return 0;
+    return (sign * reduce(word)).expand();
+  }
+
+private:
+  bool is_index(std::size_t id) const {
+    return factors_[id].kind == DiracKind::Index;
+  }
+
+  GiNaC::ex pair_factor(std::size_t a, std::size_t b) {
+    auto key = std::minmax(a, b);
+    const auto found = pairs_.find(key);
+    if (found != pairs_.end())
+      return found->second;
+    const auto &first = factors_[a].label;
+    const auto &second = factors_[b].label;
+    const auto labels = std::minmax(first, second);
+    GiNaC::ex value;
+    if (is_index(a) && is_index(b))
+      value = a == b ? dimension_ : metric(labels.first, labels.second);
+    else if (!is_index(a) && !is_index(b)) {
+      const auto frame = frame_products_.find(labels);
+      value = frame == frame_products_.end() ? dot(labels.first, labels.second)
+                                             : GiNaC::ex(frame->second);
+    } else
+      value = is_index(a) ? indexed_momentum(second, first)
+                          : indexed_momentum(first, second);
+    pairs_.emplace(key, value);
+    return value;
+  }
+
+  GiNaC::ex reduce(const Word &word) {
+    if (word.empty())
+      return 4;
+    // Remove adjacent equal factors, or gamma_mu X gamma^mu with X a
+    // single vector/gamma. These shorten the word without branching.
+    for (std::size_t i = 0; i + 1 < word.size(); ++i) {
+      if (word[i] == word[i + 1]) {
+        Word rest = word;
+        rest.erase(rest.begin() + i, rest.begin() + i + 2);
+        return pair_factor(word[i], word[i]) * reduce(rest);
+      }
+      if (i + 2 < word.size() && is_index(word[i]) && word[i] == word[i + 2]) {
+        Word rest = word;
+        rest[i] = rest[i + 1];
+        rest.erase(rest.begin() + i + 1, rest.begin() + i + 3);
+        return (2 - dimension_) * reduce(rest);
+      }
+    }
+
+    GiNaC::exvector terms;
+    terms.reserve(word.size() - 1);
+    for (std::size_t j = 1; j < word.size(); ++j) {
+      Word rest(word.begin() + 1, word.end());
+      rest.erase(rest.begin() + j - 1);
+      const auto a = word.front(), b = word[j];
+      // Consume a dummy index immediately: g(mu,b) gamma_mu -> gamma_b.
+      // The identical-index pair is a closed metric loop and contributes D.
+      auto replace = [&](std::size_t from, std::size_t to) {
+        if (from == to || !is_index(from))
+          return false;
+        auto it = std::find(rest.begin(), rest.end(), from);
+        if (it == rest.end())
+          return false;
+        *it = to;
+        return true;
+      };
+      const auto coefficient =
+          replace(a, b) || replace(b, a) ? GiNaC::ex(1) : pair_factor(a, b);
+      if (coefficient.is_zero())
+        continue;
+      terms.push_back((j % 2 ? coefficient : -coefficient) * reduce(rest));
+    }
+    return GiNaC::add(std::move(terms));
+  }
+
+  std::map<std::pair<std::string, std::string>, int> frame_products_;
+  GiNaC::ex dimension_;
+  std::vector<GammaFactor> factors_;
+  std::map<std::pair<std::size_t, std::size_t>, GiNaC::ex> pairs_;
+};
+
+} // namespace
+
+GiNaC::ex indexed_momentum(const std::string &momentum,
+                           const std::string &index) {
+  validate_label(momentum, DiracKind::Slash);
+  validate_label(index, DiracKind::Index);
+  return make_spinor_symbol(SpinorSymbolKind::IndexedMomentum, momentum, index);
+}
+
+GiNaC::ex reduce_dirac_trace(const std::vector<GammaFactor> &word,
+                             const GiNaC::ex &dimension) {
+  return Trace(dimension).evaluate(word);
+}
+
+GiNaC::ex reduce_dirac_trace_hv(const std::vector<GammaFactor> &word,
+                                const GiNaC::ex &dimension,
+                                const std::array<std::string, 4> &frame) {
+  if (std::set<std::string>(frame.begin(), frame.end()).size() !=
+      frame.size()) {
+    throw std::invalid_argument("HV frame vectors must be distinct");
+  }
+  for (const auto &label : frame) {
+    if (label.empty() || label.find_first_of(":,") != std::string::npos) {
+      throw std::invalid_argument("invalid HV frame momentum label");
+    }
+  }
+
+  // In HV gamma5 squares to one. Remove adjacent pairs before introducing
+  // the four physical frame slashes for each remaining insertion.
+  std::vector<GammaFactor> compact;
+  for (const auto &factor : word) {
+    if (factor.kind == DiracKind::Gamma5) {
+      if (!factor.label.empty())
+        throw std::invalid_argument("gamma5 takes no label");
+      if (!compact.empty() && compact.back().kind == DiracKind::Gamma5) {
+        compact.pop_back();
+        continue;
+      }
+    }
+    compact.push_back(factor);
+  }
+  std::vector<GammaFactor> expanded;
+  GiNaC::ex phase = 1;
+  for (const auto &factor : compact) {
+    if (factor.kind != DiracKind::Gamma5) {
+      expanded.push_back(factor);
+      continue;
+    }
+    phase *= GiNaC::I;
+    for (const auto &axis : frame) {
+      expanded.push_back({DiracKind::Slash, axis});
+    }
+  }
+  Trace trace(dimension);
+  trace.set_frame(frame);
+  return (phase * trace.evaluate(expanded)).expand();
+}
+
+} // namespace spinach

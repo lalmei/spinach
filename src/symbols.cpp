@@ -34,6 +34,8 @@ std::string kind_name(SpinorSymbolKind kind) {
     return "epsv";
   case SpinorSymbolKind::LorentzDot:
     return "dot";
+  case SpinorSymbolKind::IndexedMomentum:
+    return "pindex";
   case SpinorSymbolKind::Metric:
     return "metric";
   }
@@ -70,6 +72,9 @@ std::optional<SpinorSymbolKind> parse_kind(const std::string &name) {
   }
   if (name == "dot") {
     return SpinorSymbolKind::LorentzDot;
+  }
+  if (name == "pindex") {
+    return SpinorSymbolKind::IndexedMomentum;
   }
   if (name == "metric") {
     return SpinorSymbolKind::Metric;

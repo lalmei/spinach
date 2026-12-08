@@ -142,7 +142,7 @@ GiNaC::ex dot(const GiNaC::ex& first, const GiNaC::ex& second);
 GiNaC::ex metric(const std::string& first, const std::string& second);
 ```
 
-`dot` represents a scalar Lorentz contraction. Momentum labels can be passed as strings. The `GiNaC::ex` overloads currently accept supported Spinach vector objects such as `epsv(...)`. Spinach does not expose a separate public indexed-momentum vector constructor yet; bare momentum labels are only used as dot-product operands.
+`dot` represents a scalar Lorentz contraction. Momentum labels can be passed as strings. The `GiNaC::ex` overloads currently accept supported Spinach vector objects such as `epsv(...)`. Use `indexed_momentum("p", "mu")` to represent a component returned by the [Dirac reducer](dirac.md).
 
 ```cpp
 auto pq = dot("p", "q");

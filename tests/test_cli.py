@@ -34,6 +34,14 @@ def main(cli: str, four_point: str) -> None:
         expect("add: [x, {neg: {symbol: x}}]", "0")
         trace = "to_mandelstam: {trace_massless_slashes: [1, 2]}"
         expect(trace, "2 s_{12}", "--format", "latex")
+        expect("dirac_trace: {dimension: D, word: [gamma5, gamma5]}", "4")
+        expect(
+            "dirac_trace: {dimension: D, hv_frame: [t,x,y,z], "
+            "word: [gamma5, {slash: t}, {slash: x}, {slash: y}, {slash: z}]}",
+            "-4*I",
+        )
+        reject("dirac_trace: {dimension: D, word: [gamma5]}", "unpaired gamma5")
+        reject("dirac_trace: {dimension: D, word: [], scheme: HV}", "unknown dirac_trace")
         chain = "expand_massless_chain: {chirality: square, chain: {chain: [a, p, b]}}"
         expect(chain, r"\langle p\,b\rangle [a\,p]", "--format", "latex")
         expr = "expression: {sij: [1, 2]}\nformat: latex\n"
