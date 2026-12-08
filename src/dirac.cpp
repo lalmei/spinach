@@ -480,6 +480,12 @@ private:
     return sum_.intern(value);
   }
 
+  FactorId sandwich_factor() {
+    if (sandwich_factor_ == uncached)
+      sandwich_factor_ = sum_.intern(2 - dimension_);
+    return sandwich_factor_;
+  }
+
   // Nodes remain in one contiguous allocation throughout reduction. A branch
   // unlinks its pair and restores the links and any dummy substitution on
   // return.
@@ -502,8 +508,26 @@ private:
         sum_.remove_factor(product_, factor, position);
     };
 
-    for (auto *prev = &before; prev->next && prev->next->next;
-         prev = prev->next) {
+    if (!first->next->next) {
+      // The last two generators cannot require a dummy substitution.
+      const auto factor = pair_factor(first->id, first->next->id);
+      if (factor != zero) {
+        const auto &weight = negative != (factor == minus_one)
+                                 ? negative_weight
+                                 : positive_weight;
+        if (factor <= minus_one) {
+          sum_.append(product_, weight);
+        } else {
+          const auto position = sum_.insert_factor(product_, factor);
+          sum_.append(product_, weight);
+          sum_.remove_factor(product_, factor, position);
+        }
+      }
+      return;
+    }
+
+    auto *prev = &before;
+    for (; prev->next->next; prev = prev->next) {
       auto *left = prev->next;
       auto *middle = left->next;
       if (left->id == middle->id) {
@@ -517,13 +541,40 @@ private:
         // gamma_mu X gamma^mu leaves only X in this part of the chain.
         prev->next = middle;
         middle->next = right->next;
-        if (sandwich_factor_ == uncached)
-          sandwich_factor_ = sum_.intern(2 - dimension_);
-        descend(before, sandwich_factor_, false);
+        descend(before, sandwich_factor(), false);
         middle->next = right;
         prev->next = left;
         return;
       }
+    }
+
+    // Cyclicity also makes the last and first generators adjacent.
+    auto *last = prev->next;
+    if (last->id == first->id) {
+      prev->next = nullptr;
+      descend(*first, pair_factor(first->id, first->id), false);
+      prev->next = last;
+      return;
+    }
+
+    // A dummy sandwich may straddle either side of the trace boundary.
+    auto *second = first->next;
+    if (last->id == second->id && is_index(last->id)) {
+      prev->next = nullptr;
+      first->next = second->next;
+      descend(before, sandwich_factor(), false);
+      first->next = second;
+      prev->next = last;
+      return;
+    }
+    if (prev->id == first->id && is_index(first->id)) {
+      // Reuse the penultimate node for the surviving last generator.
+      prev->id = last->id;
+      prev->next = nullptr;
+      descend(*first, sandwich_factor(), false);
+      prev->id = first->id;
+      prev->next = last;
+      return;
     }
 
     bool reverse = false;

@@ -51,6 +51,11 @@ int main() {
                 4 * (2 - D) *
                     (lq * dot("r", "s") - dot("l", "r") * dot("q", "s") +
                      dot("l", "s") * dot("q", "r")));
+  // Equal end slashes and either orientation of a dummy sandwich at the
+  // trace boundary reduce without branching over the middle generators.
+  const auto four_slashes = trace({l, q, r, s});
+  require_equal(trace({q, l, q, r, s, q}), dot("q", "q") * four_slashes);
+  require_equal(trace({l, mu, q, r, s, mu}), (2 - D) * four_slashes);
   // Both summed indices survive the initial scan. Pairing the leading gamma
   // with different partners must restore the other dummy and its position.
   require_equal(trace({mu, nu, l, q, mu, nu, r, s}),

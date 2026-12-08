@@ -116,3 +116,16 @@ The reducer caches expanded products of composite scalar factors and collects eq
 | Repeat | 2−2ε | 45.54 | 34.22 | 35.01 | 107.5% |
 
 With symbolic D, conversion closed 38–43% of the previous wall-time gap. At D = 2−2ε the new medians were within 0.8 ms of FORM. Gap closure is (previous Spinach − new Spinach) / (previous Spinach − FORM) for each run. The [CPU and peak-memory tables](ginac-conversion-resources.md) and [timing CSV](dirac-form-finalize-m3.csv) cover every fixture. The [batch profile](profile-batch.md) measures the cost of final conversion separately.
+
+## Recursive pairing in the mixed batch
+
+The new reducer contracts equal generators and one-generator dummy-index sandwiches across the trace boundary and emits the final pair directly. Both suites compared Spinach with the previous converter (`e296007`) and serial FORM 5.0.2 on an Apple M3. All 15 exact symbolic differences vanished. Wall times below are process medians over five interleaved measurements after a warmup.
+
+| Run | Dimension | Previous Spinach, ms | New Spinach, ms | FORM, ms | Previous gap closed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | D | 59.88 | 46.83 | 49.05 | 120.5% |
+| First | 2−2ε | 69.56 | 46.68 | 64.46 | 448.6% |
+| Repeat | D | 62.97 | 49.80 | 52.10 | 121.2% |
+| Repeat | 2−2ε | 60.90 | 47.30 | 58.95 | 697.4% |
+
+The symbolic-D batch saved about 13 ms in both runs. Its new wall medians were 2.2–2.3 ms below FORM on the shared host. At D = 2−2ε the original gap was only 1.95–5.10 ms, so the absolute timings are more informative than the percentage. Gap closure uses the old Spinach–FORM difference from the same run. The [CPU and peak-memory tables](recursive-pairing-resources.md), [raw timing CSV](dirac-form-recursion-m3.csv), and [batch profile](profile-batch.md) give the resource and phase breakdowns.

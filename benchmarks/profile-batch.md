@@ -108,6 +108,25 @@ An independent phase measurement used two diagnostic builds with a monotonic clo
 
 FORM's repeat profile recorded 2,555 main-thread samples. Execution accounted for 1,353 (53.0%), statement compilation for 804 (31.5%), and loading for 370 (14.5%). Within execution, 716/1,353 samples included `TraceN` (52.9%) and 532 included `EndSort` (39.3%).
 
+## Recursive pairing shortcuts
+
+The baseline is `e296007`. The release candidate emits the last pair directly and recognizes matching ends and dummy-index sandwiches across the trace boundary. The same 8,192 symbolic-D inputs produced 4,943 collected words and 4,448 output summands in both builds.
+
+| Sampled path | Previous recursion | Revised recursion |
+| --- | ---: | ---: |
+| Reducer / main thread | 1,774 / 2,260 (78.5%) | 1,513 / 2,229 (67.9%) |
+| Word accumulation / reducer | 942 / 1,774 (53.1%) | 470 / 1,513 (31.1%) |
+| Recursive emitter / reducer | 658 / 1,774 (37.1%) | 74 / 1,513 (4.9%) |
+| Final GiNaC conversion / reducer | 361 / 1,774 (20.3%) | 449 / 1,513 (29.7%) |
+
+Word accumulation includes the recursive emitter. Each row counts the outermost matching frame once per stack, including work inlined into it. The candidate's 470 accumulation samples included 99 entering GiNaC division directly, 76 entering the tree lookup for tagged gamma labels, and 74 entering the recursive emitter. Within those 74 emitter stacks, 41 entered monomial collection directly. The profile leaves GiNaC conversion and work outside the emitter in word accumulation as the larger measured paths.
+
+An independent counter run on one symbolic-D batch recorded 736,013 emitter entries before and 36,836 after (95.0% fewer). The counter included root and empty calls. Counting each call to `sum_.append(product_, ...)` inside `Trace::emit` gave 296,917 signed contributions before and 19,597 after (93.4% fewer). Multiple contributions can combine or cancel in the same output monomial.
+
+Two diagnostic builds bracketed the loop over collected words in `reduce_dirac_sum`, immediately after grouping and before `trace.finish()`. The measured phase includes coefficient preparation, word validation, pairing and monomial accumulation. Using `clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)`, median thread CPU time per batch fell from 23.13 ms to 10.01 ms (56.7%). Separate builds with a monotonic wall clock measured 31.88 ms and 13.30 ms (58.3%). Each comparison ran four processes in candidate, baseline, baseline, candidate order, discarding the first of 24 iterations in each process and pooling the remaining 46 per build. Wall time varied with host scheduling. Use the uninstrumented benchmark for the whole-job comparison against FORM.
+
+Serial FORM recorded 1,364/2,534 main-thread samples in execution (53.8%), 817 in statement compilation (32.2%), and 320 in loading (12.6%). Within execution, 710/1,364 stacks included `TraceN` (52.1%) and 536 included `EndSort` (39.3%).
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.
