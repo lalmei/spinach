@@ -7,13 +7,14 @@
 - Explicit kinematic contexts supply diagonal mass-shell rules and Mandelstam relations for declared all-outgoing sets of massless momenta.
 - Ordered chains support alternating-bracket expansion for massless slash insertions and four-dimensional Dirac traces of massless slashes.
 - Lorentz dot products and metrics support exact massive-vector transversality and unique metric contractions into an explicit polarization-vector index.
+- The Euclidean transverse metric and normalized rank-two angular moment support exact CDR contractions at `d_perp = 2 - 2 epsilon`.
 
 ## Open algebra work
 
 - General chain contractions and traces with free gamma indices or massive insertions
 - Additional massive spinor identities, vector normalization, and polarization sums
 - Derivatives with respect to spinor variables
-- Dimensional regularization, including dimension-dependent tensor identities
+- Further dimensional-regularization identities beyond the transverse rank-two moment
 
 ## Open kinematics work
 
