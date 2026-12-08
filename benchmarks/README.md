@@ -20,17 +20,17 @@ Both engines receive the same ordered gamma words, mass powers, and signed coeff
 
 For each case the runner translates Spinach's reduced tensor atoms to FORM syntax and requires the exact expanded difference against FORM's own `TraceN` result to vanish. For paired anticommuting γ5, FORM reduces the paired built-in insertions. For HV, FORM traces the expanded frame definition and applies orthonormality. The `eps` rows specialize the Lorentz dimension to 2 − 2ε with tr(1) = 4. In the C++ process ε is supplied in the dimension argument. FORM substitutes it after `TraceN`. Physical HV benchmarks use symbolic D.
 
-## CPU and memory overview after reusing partial products
+## CPU and memory overview after optimizing final sum construction
 
-Apple M3, GiNaC 1.8.10, serial FORM 5.0.2. Each value is the median of 36 fresh processes for that engine and workload. CPU includes startup, input parsing, algebra, and teardown. RSS is each process’s peak resident memory. The baseline at `7975882` was rerun alongside the new build.
+Apple M3, GiNaC 1.8.10, serial FORM 5.0.2. Each value is the median of 36 fresh processes per engine and workload. CPU includes startup, parsing, algebra and teardown. RSS is each process’s peak resident memory. The baseline at `204053d` was rerun with the candidate and FORM.
 
 | Workload | Spinach CPU before → after (ms) | FORM CPU (ms) | Spinach RSS before → after (MiB) | FORM RSS (MiB) |
 | --- | ---: | ---: | ---: | ---: |
-| Single 12-slash trace, symbolic D | 9.02 → 7.76 | 6.45 | 6.78 → 7.05 | 5.59 |
-| 8,192 terms, symbolic D | 14.58 → 14.63 | 26.63 | 9.69 → 9.70 | 10.44 |
-| 8,192 terms, D = 2−2ε | 13.43 → 13.48 | 32.25 | 9.23 → 9.25 | 12.62 |
+| Single 12-slash trace, symbolic D | 6.99 → 6.26 | 5.89 | 7.05 → 7.16 | 5.59 |
+| 8,192 terms, symbolic D | 14.87 → 14.76 | 27.19 | 9.70 → 9.75 | 10.45 |
+| 8,192 terms, D = 2−2ε | 13.51 → 13.64 | 32.27 | 9.25 → 9.28 | 12.62 |
 
-Reusing partial products cut the single-trace product loop from 2.462 to 1.166 ms of thread CPU. The gap between the whole-process CPU medians for Spinach and FORM narrowed from 2.57 to 1.31 ms. Peak memory rose by a median paired 0.27 MiB. Neither batch showed a clear whole-process CPU change. Both complete benchmark runs passed all 15 exact FORM checks. [Single-trace profiles](profile-slashes.md#reusing-partial-products-in-a-single-trace) · [Full resource tables and paired differences](single-trace-resources.md) · [Previous GiNaC conversion benchmark](product-sum-resources.md)
+On the single trace, the gap between the Spinach and FORM process CPU medians went from 1.10 to 0.37 ms, closing 66.5% of the previous gap. Both complete benchmark runs passed all 15 symbolic comparisons. [Final sum profile](profile-slashes.md#ordering-the-final-ginac-sum) · [Resource tables and paired differences](final-sum-resources.md) · [Previous single-trace results](single-trace-resources.md)
 
 ## Recorded run
 

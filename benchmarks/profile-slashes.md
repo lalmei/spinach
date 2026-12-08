@@ -94,3 +94,22 @@ Spinach now constructs partial products once and uses GiNaC’s binary product c
 | 8,192 terms, symbolic D | After | 0.994 | 0.616 | 1.914 | 1.255 |
 
 These are thread CPU medians across 80 warm reductions per build and fixture. Four processes per build each executed 21 reductions, dropping the first. Total finalization includes cleanup and native polynomial recollection where applicable. Eighty observations per build returned 10,395 terms on the single trace and 4,448 on the batch. Product construction fell by 52.6% for the single trace. The final sum became its most expensive phase, taking 1.464 ms. In the candidate stack sample, 927 of 2,290 main-thread stacks were inside sum constructors and 555 inside product constructors. [Phase measurements](dirac-single-trace-phases-m3.csv) · [Whole-process CPU and memory](single-trace-resources.md)
+
+## Ordering the final GiNaC sum
+
+The reference library at `204053d` builds 10,395 products for the single 12-slash trace. In its recorded macOS stack sample, 917 stacks entered the main bulk GiNaC sum constructor. Sorting the terms accounted for 652 of these (71.1%), flattening the inputs for 226 (24.6%), and combining matching terms for 39 (4.3%). These counts are conditional on that constructor call. The end-to-end measurements include product construction, startup and teardown as well.
+
+On the single distinct-generator path that reuses partial products, Spinach now records each term’s GiNaC product hash and original position. Four stable byte-wise passes order the positions by hash before gathering the terms. GiNaC’s public sum constructor still compares the expressions, resolves hash collisions, and collects coefficients. The temporary ordering buffers are released before GiNaC constructs the sum.
+
+| Workload | Phase, median thread CPU | Before (ms) | After (ms) |
+| --- | --- | ---: | ---: |
+| Single 12-slash trace | Construct 10,395 products | 1.175 | 1.183 |
+| | Build final sum, including preordering | 1.496 | 0.714 |
+| | All finalization | 2.683 | 1.920 |
+| 8,192 terms, symbolic D | Construct 4,448 products | 0.996 | 0.967 |
+| | Build final sum | 0.610 | 0.611 |
+| | All finalization | 1.929 | 1.872 |
+
+Each phase used 80 warm observations per build and fixture, with four processes per build and one discarded warmup per process. On the single trace the sum timer starts immediately after the products have been built. It includes hash extraction, all radix passes, term gathering, release of temporary ordering storage, and GiNaC sum construction and evaluation. The measured saving was 0.782 ms (52.3%). Product construction is now the larger phase.
+
+Of the candidate’s 346 stacks in the main bulk sum constructor, 39 samples (11.3%) were sorting, 275 were flattening, and 32 were combining. Work done before the constructor appears in the phase timer. [Raw phase measurements](dirac-final-sum-phases-m3.csv) · [CPU and memory comparisons](final-sum-resources.md)
