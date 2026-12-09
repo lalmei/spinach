@@ -20,6 +20,18 @@ Both engines receive the same ordered gamma words, mass powers, and signed coeff
 
 For each case the runner translates Spinach's reduced tensor atoms to FORM syntax and requires the exact expanded difference against FORM's own `TraceN` result to vanish. For paired anticommuting γ5, FORM reduces the paired built-in insertions. For HV, FORM traces the expanded frame definition and applies orthonormality. The `eps` rows specialize the Lorentz dimension to 2 − 2ε with tr(1) = 4. In the C++ process ε is supplied in the dimension argument. FORM substitutes it after `TraceN`. Physical HV benchmarks use symbolic D.
 
+## CPU and memory overview after optimizing final sum construction
+
+Apple M3, GiNaC 1.8.10, serial FORM 5.0.2. Each value is the median of 36 fresh processes per engine and workload. CPU includes startup, parsing, algebra and teardown. RSS is each process’s peak resident memory. The baseline at `204053d` was rerun with the candidate and FORM.
+
+| Workload | Spinach CPU before → after (ms) | FORM CPU (ms) | Spinach RSS before → after (MiB) | FORM RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Single 12-slash trace, symbolic D | 6.99 → 6.26 | 5.89 | 7.05 → 7.16 | 5.59 |
+| 8,192 terms, symbolic D | 14.87 → 14.76 | 27.19 | 9.70 → 9.75 | 10.45 |
+| 8,192 terms, D = 2−2ε | 13.51 → 13.64 | 32.27 | 9.25 → 9.28 | 12.62 |
+
+On the single trace, the gap between the Spinach and FORM process CPU medians went from 1.10 to 0.37 ms, closing 66.5% of the previous gap. Both complete benchmark runs passed all 15 symbolic comparisons. [Final sum profile](profile-slashes.md#ordering-the-final-ginac-sum) · [Resource tables and paired differences](final-sum-resources.md) · [Previous single-trace results](single-trace-resources.md)
+
 ## Recorded run
 
 [Original benchmark output (before collection)](dirac-form-m3.csv) records Apple M3 arm64, Apple clang 21.0.0, optimization level 3, GiNaC 1.8.10 and serial FORM 5.0.2. Small single-numerator timings include process startup. The twelve-slash and 8,192-word cases exercise large expressions and batch throughput, respectively.
@@ -158,6 +170,21 @@ The accumulator reuses prepared scalar weights and index counts between distinct
 
 The 8,192-term symbolic-D fixture saved 5.9% and 15.6% of its end-to-end wall time on the shared host. A second comparison ran eight symbolic-D batches per process with the same driver executable and switched the linked Spinach library. After two warmup pairs, the new build used less CPU in all 16 measured pairs. The median paired saving was 4.75 ms per batch. The [profile](profile-batch.md#grouped-word-accumulation) measures word accumulation separately. The [CPU and memory tables](word-accumulation-resources.md) and [timing CSV](dirac-form-word-accumulation-m3.csv) cover all fixtures.
 
+## Generator-label lookup
+
+Two complete 15-fixture suites compared the short-label tables with the previous reducer and serial FORM 5.0.2 on Apple M3. Both suites gave zero symbolic difference on every fixture. Below are the five-sample wall medians for the batch, followed by a 31-sample repeat on the batch alone. The control used the reducer at `4bf1bb9` (identical to `6e5a0b2`) linked with the same remaining release objects as the candidate.
+
+| Run | Dimension | Previous Spinach, ms | New Spinach, ms | FORM, ms | Spinach time saved, ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | D | 22.73 | 22.08 | 30.74 | 0.65 |
+| First | 2−2ε | 20.69 | 20.85 | 36.32 | -0.16 |
+| Repeat | D | 20.85 | 24.48 | 29.46 | -3.63 |
+| Repeat | 2−2ε | 20.80 | 19.35 | 34.47 | 1.45 |
+| Focused (31) | D | 20.94 | 20.12 | 28.18 | 0.82 |
+| Focused (31) | 2−2ε | 21.35 | 20.67 | 36.27 | 0.68 |
+
+The two short symbolic-D runs disagreed on the whole-process saving. In a separate comparison using the same driver binary and eight batches per process, 15 of 16 measured pairs favored the candidate, saving a median paired 0.50 ms of CPU time per batch. See the [resource tables](generator-lookup-resources.md), [timing CSV](dirac-form-generator-lookup-m3.csv), and [lookup and accumulation profiles](profile-batch.md#short-generator-labels). A [standalone Metal experiment](metal-label-lookup.md) measured the host packing and dispatch costs of sending this lookup to the M3 GPU.
+
 ## Reproducing historical builds
 
 The reports identify the original development commits. To build the corresponding reducer from the integrated history, use the revision in the second column.
@@ -176,3 +203,7 @@ The reports identify the original development commits. To build the correspondin
 | `34adfd0` | `9ea1501` |
 | `28de7e3` | `988c11e` |
 | `0df80dc` | `6e5a0b2` |
+
+## Hash grouping of identical gamma words
+
+Replacing the ordered word map with a hash table reduced CPU spent grouping the 8,192-term symbolic-D input from 4.741 to 0.869 ms. Across 36 fresh-process comparisons on M3, Spinach used less CPU than the previous release build in every block, with a median paired saving of 5.58 ms. Spinach also used less CPU and peak memory than serial FORM in every block on this batch. FORM won both metrics in all 36 blocks on the single 12-slash trace. Both full benchmark runs verified all 15 symbolic differences. See the [resource tables and paired comparisons](hash-grouping-resources.md) and [reducer phase profile](profile-batch.md#hash-grouping-of-identical-words).

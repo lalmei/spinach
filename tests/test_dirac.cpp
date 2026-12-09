@@ -1,6 +1,7 @@
 #include <spinach/dirac.hpp>
 #include <spinach/tensor.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <iostream>
@@ -76,6 +77,30 @@ int main() {
   require_equal(trace({l, l, l, l, l, l, l, q, l, q}),
                 4 * GiNaC::pow(l2, 3) * (2 * lq * lq - l2 * dot("q", "q")));
 
+  // Pair the first of ten distinct slashes explicitly. Each remaining
+  // eight-slash trace uses the ordinary product constructor.
+  std::vector<GammaFactor> distinct;
+  for (const char *name : {"a", "b", "z", "s", "t", "q", "r", "d", "k", "p"})
+    distinct.push_back({DiracKind::Slash, name});
+  const GiNaC::numeric signed_weight(-3, 7);
+  GiNaC::ex paired_sum = 0;
+  for (std::size_t i = 1; i < distinct.size(); ++i) {
+    std::vector<GammaFactor> rest(distinct.begin() + 1, distinct.end());
+    rest.erase(rest.begin() + (i - 1));
+    const auto pair = dot(distinct.front().label, distinct[i].label);
+    paired_sum += (i % 2 ? 1 : -1) * signed_weight * pair * trace(rest);
+  }
+  const auto ten_trace = reduce_dirac_sum({{signed_weight, distinct}}, D);
+  if (!ten_trace.is_equal(paired_sum.expand()))
+    throw std::runtime_error("distinct-slash sum has unexpected GiNaC structure");
+  // A cyclic rotation enumerates these 945 products in a different order.
+  // Both sums must give the same canonical GiNaC expression and hash.
+  std::rotate(distinct.begin(), distinct.begin() + 1, distinct.end());
+  const auto rotated_trace = reduce_dirac_sum({{signed_weight, distinct}}, D);
+  if (!rotated_trace.is_equal(ten_trace) ||
+      rotated_trace.gethash() != ten_trace.gethash())
+    throw std::runtime_error("rotating a distinct-slash trace changed its sum");
+
   // Distinct input words can produce the same tensor monomial. Preserve a
   // small exact residual after combining large weights across their traces.
   const auto large = GiNaC::pow(GiNaC::numeric(2), 100);
@@ -108,6 +133,18 @@ int main() {
       reduce_dirac_sum({{(m + lq) * lq, {mu, mu, l, q}}}, 2 - 2 * eps),
       4 * (2 - 2 * eps) * (m + lq) * lq * lq);
 
+  // Finished symbol products must support structural comparison and ordinary
+  // GiNaC operations. A derived symbol takes the general evaluation path.
+  const GiNaC::realsymbol real_weight("w");
+  for (const auto &weight : {GiNaC::ex(m), GiNaC::ex(real_weight)}) {
+    const auto product = reduce_dirac_sum({{weight, {l, l, l, l, q, q}}}, D);
+    const auto expected = 4 * weight * GiNaC::pow(l2, 2) * dot("q", "q");
+    if (!product.is_equal(expected))
+      throw std::runtime_error("unexpected GiNaC product structure");
+    require_equal(product.subs(l2 == weight + 1),
+                  expected.subs(l2 == weight + 1));
+  }
+
   // Distinct scalar products can expand to the same tensor monomial.
   require_equal(reduce_dirac_sum({{(m + lq) * third, {mu, mu, l, q}},
                                   {-third * lq * D, {q, l}}}, D),
@@ -131,6 +168,22 @@ int main() {
       reduce_dirac_sum(
           {{GiNaC::pow(l2, 3) + m, {l, l, l, l, l, l, l, l, q, q}}}, D),
       4 * (GiNaC::pow(l2, 7) + m * GiNaC::pow(l2, 4)) * dot("q", "q"));
+
+  // These short names share a lookup slot. Keep the full byte sequence
+  // and the generator kind distinct when the slot is replaced repeatedly.
+  const std::vector<std::string> colliding{"a", "!", std::string("a\0", 2),
+                                           "long_generator"};
+  std::vector<WeightedTrace> collision_words;
+  GiNaC::ex collision_expected = 0;
+  for (const auto &name : colliding) {
+    const GammaFactor k{DiracKind::Slash, name}, i{DiracKind::Index, name};
+    collision_words.push_back({1, {k, k}});
+    collision_words.push_back({2, {i, k}});
+    collision_expected +=
+        4 * dot(name, name) + 8 * indexed_momentum(name, name);
+  }
+  require_equal(reduce_dirac_sum(std::move(collision_words), D),
+                collision_expected);
 
   // Grow one batch past the direct-lookup prefix. Each off-shell momentum
   // pairs with two different generators, in both orders across words.

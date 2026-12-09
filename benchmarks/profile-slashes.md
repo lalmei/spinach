@@ -70,3 +70,46 @@ wait "$pid"
 ```
 
 The FORM loop drops the expanded result between iterations. Each iteration computes a new trace. For wall-clock comparisons, use the matched driver in `dirac_bench.py`, which also verifies exact symbolic equality.
+
+## Reusing partial products in a single trace
+
+Both engines expanded the symbolic-D trace of 12 distinct slashes into 10,395 monomials. On Apple M3, macOS sampled each engine separately at a requested 1 ms interval while it repeated the trace. The Spinach baseline was the release library at `7975882`, with the same single-word input as the benchmark. The FORM profile repeated the trace with serial FORM 5.0.2.
+
+| Engine and scope | Sampled call path | Samples | Share of scope |
+| --- | --- | ---: | ---: |
+| Spinach, 1,784 reducer stacks | Materialize the expression in `MonomialSum::finish` | 1,647 | 92.3% |
+| | Accumulate the trace | 126 | 7.1% |
+| FORM, 2,407 `DoExecute` stacks | `TraceN` including normalization | 1,840 | 76.4% |
+| | `EndSort` | 548 | 22.8% |
+
+At the main GiNaC product constructor call site, the profiler recorded 843 stacks. Of those, 494 were flattening factors, 247 were sorting, and 96 were combining equal factors. At the main sum constructor site, 448 of 617 stacks were sorting. Releasing returned GiNaC nodes at the end of the batch driver accounted for at least 254 of 2,109 main-thread samples, outside the reducer. These counts locate costs within each engine. Whole-process timing measures the absolute gap between them.
+
+Spinach now constructs partial products once and uses GiNaC’s binary product constructor to merge their sorted factors. For six factors per monomial, consecutive matchings share the first three factors. A bounded cache reuses products of the last three factors. This path is eligible for a single distinct-generator trace with at least five factors per product and plain symbol bases.
+
+| Workload | Build | Product loop (ms) | Final sum (ms) | All finalization (ms) | Trace accumulation (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Single 12-slash trace | Before | 2.462 | 1.495 | 3.973 | 0.276 |
+| Single 12-slash trace | After | 1.166 | 1.464 | 2.643 | 0.271 |
+| 8,192 terms, symbolic D | Before | 0.968 | 0.611 | 1.879 | 1.175 |
+| 8,192 terms, symbolic D | After | 0.994 | 0.616 | 1.914 | 1.255 |
+
+These are thread CPU medians across 80 warm reductions per build and fixture. Four processes per build each executed 21 reductions, dropping the first. Total finalization includes cleanup and native polynomial recollection where applicable. Eighty observations per build returned 10,395 terms on the single trace and 4,448 on the batch. Product construction fell by 52.6% for the single trace. The final sum became its most expensive phase, taking 1.464 ms. In the candidate stack sample, 927 of 2,290 main-thread stacks were inside sum constructors and 555 inside product constructors. [Phase measurements](dirac-single-trace-phases-m3.csv) · [Whole-process CPU and memory](single-trace-resources.md)
+
+## Ordering the final GiNaC sum
+
+The reference library at `204053d` builds 10,395 products for the single 12-slash trace. In its recorded macOS stack sample, 917 stacks entered the main bulk GiNaC sum constructor. Sorting the terms accounted for 652 of these (71.1%), flattening the inputs for 226 (24.6%), and combining matching terms for 39 (4.3%). These counts are conditional on that constructor call. The end-to-end measurements include product construction, startup and teardown as well.
+
+On the single distinct-generator path that reuses partial products, Spinach now records each term’s GiNaC product hash and original position. Four stable byte-wise passes order the positions by hash before gathering the terms. GiNaC’s public sum constructor still compares the expressions, resolves hash collisions, and collects coefficients. The temporary ordering buffers are released before GiNaC constructs the sum.
+
+| Workload | Phase, median thread CPU | Before (ms) | After (ms) |
+| --- | --- | ---: | ---: |
+| Single 12-slash trace | Construct 10,395 products | 1.175 | 1.183 |
+| | Build final sum, including preordering | 1.496 | 0.714 |
+| | All finalization | 2.683 | 1.920 |
+| 8,192 terms, symbolic D | Construct 4,448 products | 0.996 | 0.967 |
+| | Build final sum | 0.610 | 0.611 |
+| | All finalization | 1.929 | 1.872 |
+
+Each phase used 80 warm observations per build and fixture, with four processes per build and one discarded warmup per process. On the single trace the sum timer starts immediately after the products have been built. It includes hash extraction, all radix passes, term gathering, release of temporary ordering storage, and GiNaC sum construction and evaluation. The measured saving was 0.782 ms (52.3%). Product construction is now the larger phase.
+
+Of the candidate’s 346 stacks in the main bulk sum constructor, 39 samples (11.3%) were sorting, 275 were flattening, and 32 were combining. Work done before the constructor appears in the phase timer. [Raw phase measurements](dirac-final-sum-phases-m3.csv) · [CPU and memory comparisons](final-sum-resources.md)

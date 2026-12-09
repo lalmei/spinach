@@ -221,4 +221,4 @@ An angle bracket in the numerator and a square bracket in the denominator do not
 
 ## Further algebra
 
-General gamma contractions, massive polarization identities, and dimensional regularization remain open. [Roadmap](../development/roadmap.md)
+For gamma-matrix contractions on a closed fermion line in symbolic dimension, use the [Dirac trace reducer](dirac.md). Open Dirac chains, contractions between separate traces, and massive polarization sums remain open. [Roadmap](../development/roadmap.md)

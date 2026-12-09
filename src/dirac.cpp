@@ -4,11 +4,12 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <limits>
+#include <numeric>
 #include <map>
 #include <set>
 #include <stdexcept>
-#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <variant>
@@ -48,14 +49,6 @@ struct ProductKey {
 
   bool operator==(const ProductKey &other) const noexcept {
     return counts == other.counts && overflow == other.overflow;
-  }
-
-  std::size_t factor_capacity() const {
-    auto occupied = (counts | (counts >> 1)) & 0x5555555555555555ULL;
-    auto size = overflow.size();
-    for (; occupied; occupied &= occupied - 1)
-      ++size;
-    return size;
   }
 
   template <typename Visit> void for_each_power(Visit visit) const {
@@ -241,15 +234,41 @@ public:
     terms.reserve(terms_.size() + unique_coefficients_.size());
     GiNaC::ex constant = 0;
     const GiNaC::ex unit = 1;
+    // GiNaC canonicalizes and copies these pairs into each product.
+    GiNaC::epvector factors;
+    const auto append_product = [&](const GiNaC::ex &coefficient) {
+      auto &product = GiNaC::dynallocate<GiNaC::mul>(factors);
+      // Positive powers of plain symbols are already evaluated. Once the
+      // constructor has sorted and combined them, mul::eval() returns hold()
+      // for two or more factors. A single remaining factor may become a power.
+      if (product.nops() >= 2 &&
+          std::all_of(factors.begin(), factors.end(),
+                      [](const GiNaC::expair &factor) {
+                        return GiNaC::is_exactly_a<GiNaC::symbol>(factor.rest);
+                      }))
+        product.hold();
+      terms.emplace_back(product, coefficient);
+    };
     if (unique_width_) {
-      auto id = unique_factors_.begin();
-      for (const auto &weight : unique_coefficients_) {
-        GiNaC::epvector factors;
+      // Three trailing pairs share the first part across 15 consecutive
+      // matchings. Use the binary product constructor to merge two sorted
+      // GiNaC products when both parts contain at least two factors.
+      if (unique_width_ >= 5 &&
+          std::all_of(atoms_.begin() + minus_one + 1, atoms_.end(),
+                      [](const GiNaC::ex &atom) {
+                        return GiNaC::is_exactly_a<GiNaC::symbol>(atom);
+                      })) {
+        append_split_products(terms, unit);
+        presort_terms_by_hash(terms);
+      } else {
+        auto id = unique_factors_.begin();
         factors.reserve(unique_width_);
-        for (std::size_t j = 0; j < unique_width_; ++j)
-          factors.emplace_back(atoms_[*id++], unit);
-        terms.emplace_back(GiNaC::dynallocate<GiNaC::mul>(std::move(factors)),
-                           weight);
+        for (const auto &weight : unique_coefficients_) {
+          factors.clear();
+          for (std::size_t j = 0; j < unique_width_; ++j)
+            factors.emplace_back(atoms_[*id++], unit);
+          append_product(weight);
+        }
       }
       return GiNaC::dynallocate<GiNaC::add>(std::move(terms), constant);
     }
@@ -277,14 +296,12 @@ public:
         product.push_back(coefficient);
         general.emplace_back(GiNaC::dynallocate<GiNaC::mul>(product));
       } else {
-        GiNaC::epvector factors;
-        factors.reserve(product_key.factor_capacity());
+        factors.clear();
         product_key.for_each_power([&](FactorId id, std::size_t power) {
           factors.emplace_back(atoms_[id],
                                power == 1 ? unit : GiNaC::ex(power));
         });
-        terms.emplace_back(GiNaC::dynallocate<GiNaC::mul>(std::move(factors)),
-                           coefficient);
+        append_product(coefficient);
       }
     }
     if (expand_output_) {
@@ -295,6 +312,86 @@ public:
   }
 
 private:
+  // Present the long sum in ascending hash order. GiNaC's public add
+  // constructor still compares the expressions and resolves every hash tie.
+  static void presort_terms_by_hash(GiNaC::epvector &terms) {
+    if (terms.size() > std::numeric_limits<std::uint32_t>::max())
+      return;
+    std::vector<std::uint64_t> order;
+    order.reserve(terms.size());
+    for (std::size_t i = 0; i < terms.size(); ++i)
+      order.push_back((std::uint64_t{terms[i].rest.gethash()} << 32) | i);
+
+    // Stable least-significant-byte passes over the high half (the hash).
+    std::vector<std::uint64_t> scratch(order.size());
+    for (unsigned shift = 32; shift < 64; shift += 8) {
+      const auto bucket = [shift](std::uint64_t key) {
+        return (key >> shift) & 0xff;
+      };
+      std::array<std::size_t, 256> ends{};
+      for (auto key : order)
+        ++ends[bucket(key)];
+      std::partial_sum(ends.begin(), ends.end(), ends.begin());
+      for (auto it = order.rbegin(); it != order.rend(); ++it)
+        scratch[--ends[bucket(*it)]] = *it;
+      order.swap(scratch);
+    }
+
+    GiNaC::epvector sorted;
+    sorted.reserve(terms.size());
+    for (auto key : order)
+      sorted.push_back(terms[static_cast<std::uint32_t>(key)]);
+    terms.swap(sorted);
+  }
+
+  void append_split_products(GiNaC::epvector &terms,
+                             const GiNaC::ex &unit) const {
+    constexpr std::size_t suffix_width = 3;
+    using Tail = std::array<FactorId, suffix_width>;
+    struct TailHash {
+      std::size_t operator()(const Tail &ids) const noexcept {
+        std::size_t hash = 0;
+        for (auto id : ids)
+          hash = hash * 1000003 + id;
+        return hash;
+      }
+    };
+    std::unordered_map<Tail, GiNaC::ex, TailHash> suffixes;
+    // Every base is a plain symbol and every exponent is a positive integer.
+    // A product that collapsed to a single base still needs GiNaC evaluation.
+    const auto evaluated = [](GiNaC::mul &product) -> GiNaC::ex {
+      if (product.nops() >= 2)
+        product.hold();
+      return product;
+    };
+    GiNaC::epvector factors;
+    auto partial_product = [&](auto first, auto last) -> GiNaC::ex {
+      factors.clear();
+      for (; first != last; ++first)
+        factors.emplace_back(atoms_[*first], unit);
+      return evaluated(GiNaC::dynallocate<GiNaC::mul>(factors));
+    };
+    const auto prefix_size = unique_width_ - suffix_width;
+    GiNaC::ex prefix;
+    auto first = unique_factors_.begin();
+    for (const auto &weight : unique_coefficients_) {
+      const auto split = first + prefix_size;
+      if (first == unique_factors_.begin() ||
+          !std::equal(first, split, first - unique_width_))
+        prefix = partial_product(first, split);
+      const Tail tail{split[0], split[1], split[2]};
+      // Bound the number of retained GiNaC products on longer traces.
+      if (suffixes.size() == 2048)
+        suffixes.clear();
+      auto [entry, inserted] = suffixes.try_emplace(tail);
+      if (inserted)
+        entry->second = partial_product(tail.begin(), tail.end());
+      auto &product = GiNaC::dynallocate<GiNaC::mul>(prefix, entry->second);
+      terms.emplace_back(evaluated(product), weight);
+      first += unique_width_;
+    }
+  }
+
   void append_sum(const ProductKey &key, const CoefficientSum &sum) {
     auto [it, added] = terms_.try_emplace(key, sum);
     if (!added)
@@ -520,7 +617,32 @@ private:
             Contribution(-coefficient)};
   }
 
+  struct LabelSlot {
+    std::uint32_t key = 0;
+    std::size_t id = 0;
+  };
+
   std::size_t generator_id(const GammaFactor &factor) {
+    // Pack up to two bytes and their length, including embedded zero bytes.
+    // The table index may collide; the complete key identifies a hit.
+    const auto length = factor.label.size();
+    if (length == 1 || length == 2) {
+      const auto first = static_cast<unsigned char>(factor.label[0]);
+      const unsigned second =
+          length == 2 ? static_cast<unsigned char>(factor.label[1]) : 0;
+      const auto key =
+          static_cast<std::uint32_t>((length << 16) | (second << 8) | first);
+      auto &slots =
+          factor.kind == DiracKind::Index ? index_slots_ : slash_slots_;
+      auto &slot = slots[(first + 17 * second) % slots.size()];
+      if (slot.key != key)
+        slot = {key, intern_generator(factor)};
+      return slot.id;
+    }
+    return intern_generator(factor);
+  }
+
+  std::size_t intern_generator(const GammaFactor &factor) {
     auto &ids = factor.kind == DiracKind::Index ? index_ids_ : slash_ids_;
     auto [it, added] = ids.try_emplace(factor.label, factors_.size());
     if (added) {
@@ -715,6 +837,7 @@ private:
   };
   std::unordered_map<GeneratorPair, FactorId, PairHash> sparse_pairs_;
   FactorId sandwich_factor_ = uncached;
+  std::array<LabelSlot, 64> index_slots_{}, slash_slots_{};
   std::map<std::string, std::size_t> index_ids_, slash_ids_;
   std::vector<unsigned char> index_counts_;
   std::vector<std::size_t> word_indices_;
@@ -802,17 +925,25 @@ reduce_dirac_sum(std::vector<WeightedTrace> terms, const GiNaC::ex &dimension,
                  const std::optional<std::array<std::string, 4>> &hv_frame) {
   if (hv_frame)
     validate_frame(*hv_frame);
-  const auto less_word = [](const std::vector<GammaFactor> &a,
-                            const std::vector<GammaFactor> &b) {
-    return std::lexicographical_compare(
-        a.begin(), a.end(), b.begin(), b.end(),
-        [](const GammaFactor &left, const GammaFactor &right) {
-          return std::tie(left.kind, left.label) <
-                 std::tie(right.kind, right.label);
-        });
+  using Word = std::vector<GammaFactor>;
+  const auto hash_word = [](const Word &word) noexcept {
+    std::size_t hash = word.size();
+    for (const auto &factor : word) {
+      const auto value = std::hash<std::string>{}(factor.label) ^
+                         static_cast<std::size_t>(factor.kind);
+      hash ^= value + 0x9e3779b9u + (hash << 6) + (hash >> 2);
+    }
+    return hash;
   };
-  std::map<std::vector<GammaFactor>, GiNaC::ex, decltype(less_word)> collected(
-      less_word);
+  const auto same_word = [](const Word &left, const Word &right) {
+    return std::equal(left.begin(), left.end(), right.begin(), right.end(),
+                      [](const GammaFactor &a, const GammaFactor &b) {
+                        return a.kind == b.kind && a.label == b.label;
+                      });
+  };
+  std::unordered_map<Word, GiNaC::ex, decltype(hash_word), decltype(same_word)>
+      collected(0, hash_word, same_word);
+  collected.reserve(terms.size());
   for (auto &term : terms) {
     auto [it, added] =
         collected.try_emplace(std::move(term.word), term.coefficient);

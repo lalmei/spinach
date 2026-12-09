@@ -18,6 +18,7 @@ The library represents helicity amplitudes as GiNaC expressions. You can combine
 - Bracket-to-Mandelstam conversion for integer powers in rational expressions
 - Mandelstam elimination under explicit all-outgoing, massless momentum-conservation assumptions
 - Ordered spinor chains, massless slash expansion with either starting chirality, and four-dimensional Dirac traces of massless slashes
+- Closed fermion traces and weighted sums in symbolic dimension with off-shell slashes, free or summed Lorentz indices, and paired or HV γ₅. [Closed fermion traces](reference/dirac.md)
 - Exact transversality for `dot(p, epsv(p, I, J, mu))`
 - Unique metric contractions into explicit `epsv` Lorentz indices
 - Context-dependent mass-shell reductions for `dot(p, p)`
@@ -25,7 +26,7 @@ The library represents helicity amplitudes as GiNaC expressions. You can combine
 
 ## Scope
 
-The test suite checks bracket and invariant forms against exact rational four-point momenta. General gamma-matrix contractions, massive polarization sums, and a public numerical kinematics engine remain open. Labels follow lexicographic ordering, so `"10"` sorts before `"2"`. [Roadmap](development/roadmap.md)
+The test suite checks bracket and invariant forms against exact rational four-point momenta. Open Dirac chains, contractions between separate traces, massive polarization sums, and a public numerical kinematics engine remain open. Labels follow lexicographic ordering, so `"10"` sorts before `"2"`. [Roadmap](development/roadmap.md)
 
 ## Minimal example
 

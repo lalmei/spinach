@@ -164,6 +164,25 @@ In the revised accumulator, 87 of 221 stacks entered the generator-label lookup 
 
 Serial FORM recorded 1,373/2,515 main-thread samples in execution (54.6%), 791 in compilation (31.5%) and 313 in loading (12.4%). Within execution, 711/1,373 samples included `TraceN` (51.8%) and 538 included `EndSort` (39.2%).
 
+## Short generator labels
+
+Against `0df80dc`, the 8,192-term symbolic-D batch spent **24.7% less thread CPU in the grouped-word loop**, from 2.402 ms to 1.808 ms. This interval covered all 4,943 collected words and excluded input grouping and final GiNaC conversion. Every measured run returned 4,448 summands.
+
+A separate diagnostic build recorded each factor passed to `generator_id` during normal reduction. After recording, it replayed all 37,308 calls in order against a fresh trace and summed the returned IDs. Both versions produced the checksum 104,293 each time. One pair of thread CPU clock reads bracketed the complete replay, which included cold insertions, subsequent lookups and the checksum. Recording, trace construction and destruction were outside the interval. Median replay time fell from **0.5993 ms to 0.0538 ms (91.0%, 11.1× faster)**. Replay traverses a contiguous recorded sequence, so its times should be interpreted independently of the grouped loop.
+
+For each diagnostic, four processes ran in candidate, baseline, baseline, candidate order. Dropping the first of each process's 32 iterations left 62 observations per build. The four grouped-loop medians were 1.956, 2.418, 2.363 and 1.706 ms. The four lookup-replay medians were 0.0539, 0.5977, 0.6004 and 0.0538 ms.
+
+| Sampled path | Ordered maps | Short-label tables |
+| --- | ---: | ---: |
+| Word accumulation / reducer | 244 / 1,356 (18.0%) | 222 / 1,278 (17.4%) |
+| Direct label tree lookup / accumulation | 82 / 244 (33.6%) | 0 / 222 (0%) |
+| Word emission / accumulation | 123 / 244 (50.4%) | 131 / 222 (59.0%) |
+| Final conversion / reducer | 362 / 1,356 (26.7%) | 317 / 1,278 (24.8%) |
+
+The release compiler inlined the short-label table lookup into accumulation. The zero in the tree row counts only visible tree frames. The separate replay captures the remaining cost of resolving IDs. Word emission accounted for more than half the candidate's accumulation samples. Final conversion was larger than accumulation in both release profiles.
+
+Serial FORM recorded 1,387/2,517 main-thread samples in execution (55.1%), 784 in statement compilation (31.1%) and 314 in loading (12.5%). Within execution, 712/1,387 samples included `TraceN` (51.3%) and 560 included `EndSort` (40.4%).
+
 ## Reproduce on macOS
 
 With a release build in `build-dirac` and serial FORM on the path, run the following commands in the repository root. The C++ driver's optional last argument repeats the complete workload in one process so the sampler can attach between iterations.
@@ -189,3 +208,29 @@ wait "$pid"
 ```
 
 For the baseline profile, link the same driver to the saved release library from `3c64923`. The recorded baseline used 24 batch repetitions, which covered the full sampling interval.
+
+## Hash grouping of identical words
+
+The seeded 8,192-term symbolic-D batch contains 4,943 distinct ordered gamma words and produces 4,448 output monomials. Instrumented release builds measured main-thread CPU around grouping, accumulation of the collected words, and construction of the final GiNaC expression. Four fresh processes per build each reduced the batch 21 times. The first reduction in each process was discarded. Input parsing and destruction of the group table and returned expression are outside these timers.
+
+| Median thread CPU per batch (ms) | Ordered map at `de8faa4` | Hash table |
+| --- | ---: | ---: |
+| Group words and sum coefficients | 4.741 | 0.869 |
+| Accumulate grouped traces | 1.542 | 1.460 |
+| Construct final GiNaC expression | 2.591 | 2.667 |
+| Three phases together | 8.890 | 5.024 |
+
+The combined row takes the median of each batch’s total. Grouping saved 3.872 ms. Final expression construction accounts for about 53% of the profiled reducer time with hashing. The [whole-process measurements](hash-grouping-resources.md) also include input, process startup and teardown.
+
+## GiNaC product construction and final sum
+
+We placed thread CPU timers around the product-building loop and around construction of the final GiNaC sum, including conversion to an evaluated expression. The product interval includes reading factors and coefficients, constructing each product, and appending it to the term vector. Sorting or hashing a product for the first time inside the final sum is charged to that sum. The remaining finalization time includes polynomial expansion, native recollection, and local cleanup. File parsing, grouping gamma words and trace pairing fall outside these timers.
+
+| Workload | Build | Products (ms) | Final sum (ms) | Other finalization (ms) | Total finalization (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 8,192 terms, symbolic D | Before | 2.371 | 0.902 | 0.456 | 3.773 |
+| 8,192 terms, symbolic D | After | 1.473 | 0.915 | 0.467 | 2.910 |
+| Single 12-slash trace | Before | 5.827 | 2.170 | 0.021 | 8.021 |
+| Single 12-slash trace | After | 3.406 | 2.160 | 0.024 | 5.649 |
+
+Each entry is a median over 80 warm reductions. Four processes per build ran each fixture 21 times in alternating blocks, discarding the first reduction in each process. The total column takes the median of the per-reduction totals. Each iteration produced 4,448 output terms for the batch and 10,395 for the single trace. Product construction saved 0.898 ms per batch and 2.421 ms per single trace. [Recorded phase times](dirac-product-sum-phases-m3.csv)

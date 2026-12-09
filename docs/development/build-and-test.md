@@ -99,17 +99,20 @@ for gamma five, and `reduce_dirac_sum` to collect weighted copies of the same
 word before tracing. For example, contracting the repeated index in
 `tr(γμ slash(p) γ^μ slash(q))` gives `4(2−D) p·q` with `tr(1) = 4`.
 
-The conversion benchmark at revision `988c11e` checked 15 exact symbolic differences against serial
-FORM 5.0.2. All vanished. Selected first-run results on an Apple M3 were:
+Build Spinach in release mode and run the trace and polarization fixtures with serial FORM on `PATH`:
 
-| Workload | Spinach | FORM |
-| --- | ---: | ---: |
-| One trace with 12 distinct slashes, symbolic D | 18.06 ms | 12.53 ms |
-| 8,192 synthetic weighted words, symbolic D | 38.07 ms | 41.30 ms |
-| Same batch, D = 2−2ε | 33.65 ms | 47.83 ms |
+```sh
+meson setup --buildtype release build-dirac
+meson compile -C build-dirac
+python3 benchmarks/dirac_bench.py --build build-dirac --batch 8192 --samples 5
+```
 
-Each entry is median wall time over five interleaved processes after warmup,
-including startup, parsing, reduction, and collection. The last row substitutes
-the dimension of the entire trace. The repository contains the raw measurements
-in `benchmarks/dirac-form-conversion2-m3.csv`; run the same workloads from a release
-build with `python3 benchmarks/dirac_bench.py --build build-dirac --batch 8192 --samples 5`.
+Before timing each fixture, the driver translates Spinach’s result to FORM and requires the expanded difference from FORM’s result to vanish. The suite covers ordinary and axial polarization numerators, paired and HV γ₅, and the mixed batch in symbolic D and at D = 2−2ε. The batch consists of numerator terms after rule insertion.
+
+| Workload | Spinach CPU (ms) | FORM CPU (ms) | Spinach peak RSS (MiB) | FORM peak RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Single 12-slash trace, symbolic D | 6.26 | 5.89 | 7.16 | 5.59 |
+| 8,192 terms, symbolic D | 14.76 | 27.19 | 9.75 | 10.45 |
+| 8,192 terms, D = 2−2ε | 13.64 | 32.27 | 9.28 | 12.62 |
+
+These recorded Apple M3 results used GiNaC 1.8.10 and serial FORM 5.0.2. They are medians from a separate 36-block comparison of fresh processes with balanced engine order. CPU includes startup, parsing, reduction and teardown. Memory is the median of the individual processes’ peak resident set sizes. The repository’s `benchmarks/final-sum-resources.md` contains both full 15-fixture runs, the paired comparison and links to the raw measurements.
