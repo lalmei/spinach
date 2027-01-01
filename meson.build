@@ -25,6 +25,7 @@ public_include = include_directories('include')
 
 spinach_sources = files(
   'src/chain.cpp',
+  'src/chart.cpp',
   'src/dirac.cpp',
   'src/expression.cpp',
   'src/phase_space.cpp',

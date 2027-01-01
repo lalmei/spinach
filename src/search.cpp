@@ -205,6 +205,14 @@ SearchResult simplify_amplitude(const Amplitude &input,
   const auto prefix = proof.steps.size();
   prepare("expand", detail::expand_terms(current));
 
+  const auto initial_terms = term_count(current);
+  RewriteStep chart;
+  const auto reduced = detail::reduce_chart(current, input.context, chart);
+  if (term_count(reduced) < initial_terms) {
+    append(proof, std::move(chart), reduced);
+    current = reduced;
+  }
+
   std::mt19937 rng(options.seed);
   // Use a bounded best-first frontier. Retaining a small set of alternatives
   // prevents a large six-point state from dominating memory.
@@ -285,7 +293,7 @@ SearchResult simplify_amplitude(const Amplitude &input,
   const auto factored = detail::factor_common(current);
   if (nodes(factored) < nodes(current))
     prepare("factor", factored);
-  if (best->score.terms == start && nodes(original) <= nodes(current)) {
+  if (best->score.terms == initial_terms && nodes(original) <= nodes(current)) {
     proof.steps.resize(prefix);
     proof.endpoint = encode_expression(original);
     current = original;

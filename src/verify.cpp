@@ -98,6 +98,11 @@ bool verify_derivation(const Amplitude &input, const GiNaC::ex &output,
       if (!step.term.empty()) {
         if (!apply_local(current, step, input.context))
           return false;
+      } else if (step.rule == "chart") {
+        auto next = decode_expression(step.after);
+        if (!detail::check_chart(current, next, input.context, step))
+          return false;
+        current = next;
       } else {
         if (!step.labels.empty() || !step.conserved.empty())
           return false;

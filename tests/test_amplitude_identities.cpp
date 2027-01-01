@@ -5,6 +5,7 @@
 #include <spinach/simplify.hpp>
 #include <spinach/spinor.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <fstream>
@@ -76,6 +77,51 @@ ex split_six() {
          sandwich(5, 3, 4, 2);
 }
 
+// A second chart for the compact split-helicity result. Bases (1,5)
+// and (3,4) differ from the solver's (1,5) and (2,4). Keep both scales
+// free. This oracle knows the two BCFW residues but no reduction rules.
+void check_six_chart(const ex &compact) {
+  using namespace GiNaC;
+  symbol A("A"), B("B"), a("a"), b("b"), c("c"), d("d"), e("e"), f("f"), g("g"),
+      h("h"), u("u"), v("v"), w("w"), z("z");
+  const std::array<ex, 6> x{1, a, b, c, 0, d}, y{0, e, f, g, 1, h},
+      r{-a * u - b - d * w, u, 1, 0, -e * u - f - h * w, w},
+      s{-a * v - c - d * z, v, 0, 1, -e * v - g - h * z, z};
+  exmap chart;
+  for (int i = 0; i < 6; ++i)
+    for (int j = 0; j < 6; ++j) {
+      const auto p = to_string(i + 1), q = to_string(j + 1);
+      chart[spa(p, q)] = A * (x[i] * y[j] - y[i] * x[j]);
+      chart[spb(p, q)] = B * (r[i] * s[j] - s[i] * r[j]);
+    }
+  // Complementary channels s234=s156 and s345=s126 on this chart.
+  const auto invariant = [](const char *i, const char *j) {
+    return -spa(i, j) * spb(i, j);
+  };
+  const ex P = invariant("1", "5") + invariant("1", "6") + invariant("5", "6");
+  const ex Q = invariant("1", "2") + invariant("1", "6") + invariant("2", "6");
+  const ex U = spb("2", "3") * spb("3", "4") * spa("5", "6") * spa("1", "6");
+  const ex V = spb("1", "6") * spb("1", "2") * spa("3", "4") * spa("4", "5");
+  const ex H = spa("5", "3") * spb("3", "2") + spa("5", "4") * spb("4", "2");
+  const ex X = spa("1", "2") * spb("2", "4") + spa("1", "3") * spb("3", "4");
+  const ex Y = spa("3", "4") * spb("4", "6") + spa("3", "5") * spb("5", "6");
+  // Clear all displayed poles before substitution. Both BCFW residues
+  // carry one reversed bracket (61), hence two plus signs below.
+  const ex pivots = pow(spa("1", "5"), 4) * pow(spb("2", "4"), 3);
+  const auto project = [&](const ex &t) {
+    require(t.info(info_flags::rational_polynomial),
+            "unaccounted six-point pole");
+    return t.subs(chart, subs_options::no_pattern).expand();
+  };
+  exvector terms;
+  for (const auto &term : compact.expand())
+    terms.push_back(project(pivots * P * Q * U * V * term));
+  const ex residual = 2 * project(H) * add(terms) +
+                      project(pivots) * (pow(project(X), 3) * project(Q * V) +
+                                         pow(project(Y), 3) * project(P * U));
+  require(residual.expand().is_zero(), "symbolic six-point BCFW identity");
+}
+
 // Exact independent five-point oracle. Work in the bases λ1,λ2 and
 // tildeλ3,tildeλ4, retaining their arbitrary determinants A and B.
 // All other components are free except tildeλ1,tildeλ2, fixed by momentum
@@ -141,6 +187,19 @@ void check_tree(const char *path, const ex &reference,
     if (explore && helicities.size() == 5)
       require(result.expression.is_equal(simplify_spinor(reference)),
               "five-gluon compact endpoint");
+    if (helicities.size() == 6) {
+      const auto &steps = result.proof.steps;
+      auto it =
+          std::find_if(steps.begin(), steps.end(),
+                       [](const RewriteStep &s) { return s.rule == "chart"; });
+      require(it != steps.end() &&
+                  amplitude_score(decode_expression(it->after)).terms <= 82 &&
+                  amplitude_score(result.expression).terms <=
+                      (options.max_candidates == 4000 ? 40u : 50u),
+              "split chart reduction");
+      if (explore)
+        check_six_chart(result.expression);
+    }
     outputs.push_back(result.expression);
   }
   for (int sample = 0; sample < 2; ++sample) {

@@ -126,9 +126,55 @@ void context_and_budget() {
             verify_derivation(input, 0, result.proof) && calls == 1,
         "policy is advisory");
 }
+// Deliberately inhomogeneous, with a single admissible basis and two
+// channels. The projection is zero for any value of either determinant.
+void chart_rules() {
+  const auto A = spa("a", "b"), B = spb("c", "d"), C = spa("e", "f");
+  Amplitude input;
+  const std::vector<std::string> legs{"a", "b", "c", "d", "e", "f"};
+  input.context.assume_momentum_conservation(legs);
+  ex zero = 0, polynomial = 0;
+  for (const auto &i : legs) {
+    input.context.assume_massless(i);
+    if (i != "a" && i != "f")
+      zero += spa("a", i) * spb(i, "f");
+  }
+  for (int i = 0; i < 6; ++i)
+    polynomial += pow(C, i);
+  input.expression =
+      (zero * polynomial * (1 + 1 / (A + B)) / (A * B) + A).expand();
+  SearchOptions options;
+  options.max_candidates = 0;
+  auto result = simplify_amplitude(input, options);
+  auto proof = result.proof;
+  check(result.expression.is_equal(A) && proof.steps.size() == 1 &&
+            proof.steps.front().rule == "chart" && proof.nonzero.size() == 3 &&
+            verify_derivation(input, A, proof),
+        "exact chart lift");
+  auto altered = proof;
+  altered.steps.front().labels[1] = "c";
+  check(!verify_derivation(input, A, altered), "mutated chart frame");
+  altered = proof;
+  altered.steps.front().conserved.pop_back();
+  check(!verify_derivation(input, A, altered), "mutated chart context");
+  // Forge consistent state strings. Even a valid zero on a smaller
+  // domain must be rejected if it introduces an unguarded pole.
+  for (const auto &bad : {A + 1, A + zero / C}) {
+    altered = proof;
+    altered.endpoint = altered.steps.front().after = encode_expression(bad);
+    check(!verify_derivation(input, bad, altered), "forged chart equation");
+  }
+  input.context = {};
+  check(
+      !verify_derivation(input, A, proof) &&
+          amplitude_score(simplify_amplitude(input, options).expression).terms >
+              32,
+      "chart needs declared massless conservation");
+}
 } // namespace
 
 int main() {
   rational_rules();
   context_and_budget();
+  chart_rules();
 }

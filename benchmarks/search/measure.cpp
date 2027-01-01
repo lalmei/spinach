@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
   const std::string mode = argv[3];
   SearchOptions options;
   options.explore = mode == "explore";
-  options.max_candidates = 4000;
+  options.max_candidates = mode == "direct" ? 0 : 4000;
   options.max_depth = 48;
   SearchResult result;
   const auto initial = amplitude_score(input.expression);

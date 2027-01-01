@@ -33,12 +33,13 @@ AmplitudeScore amplitude_score(const GiNaC::ex &expression);
 
 /// @brief One equation for replay, with full canonical state strings as IDs.
 struct RewriteStep {
-  std::string rule; ///< orient, expand, cancel, factor, schouten or momentum.
+  std::string
+      rule; ///< orient, expand, cancel, chart, factor, schouten or momentum.
   std::string before, after; ///< Exact states, in encode_expression format.
   std::string term; ///< Selected summand for local identities, otherwise empty.
   std::vector<std::string>
-      labels; ///< Schouten kind and endpoints or momentum i,r,j.
-  std::vector<std::string> conserved; ///< Sorted momentum set for momentum.
+      labels; ///< Schouten operands, momentum i,r,j or chart p,q,r,s.
+  std::vector<std::string> conserved; ///< Sorted set for momentum or chart.
 };
 
 /// @brief Domain and ordered equations. Verification needs the trusted input.
@@ -53,7 +54,8 @@ struct Derivation {
 using MovePolicy =
     std::function<int(const GiNaC::ex &, const RewriteStep &, AmplitudeScore)>;
 
-/// @brief Limits count local identities. Preparation and final factoring are
+/// @brief Limits count local identities. Preparation (including the
+/// bounded six-point chart pass) and final factoring are
 /// fixed passes.
 struct SearchOptions {
   bool explore = false;              ///< Allow non-improving moves.
