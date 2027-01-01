@@ -1,3 +1,7 @@
+# Spinach benchmarks
+
+[Exact amplitude search, raw measurements and worked report](search/README.md)
+
 # Closed fermion traces against FORM
 
 From the Spinach repository root, build a release library and run the matched single-process workloads on macOS or Linux. The runner needs Python 3, a C++17 compiler, pkg-config, GiNaC, and a serial FORM executable. Pass an absolute path with `--form` when FORM is outside `PATH`.

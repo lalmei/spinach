@@ -1,0 +1,220 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.9in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,xcolor,fancyhdr,microtype}
+\usepackage[colorlinks=true,urlcolor=teal,linkcolor=teal,citecolor=teal,
+ pdftitle={Exact amplitude search in Spinach}]{hyperref}
+\definecolor{pine}{HTML}{006352}
+\definecolor{ink}{HTML}{193443}
+\definecolor{rust}{HTML}{AD421D}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{pine}\textbf{SPINACH}\quad COMPUTATIONAL PHYSICS}
+\fancyhead[R]{\small\sffamily\color{ink}EXACT AMPLITUDE SEARCH}
+\fancyfoot[L]{\small\sffamily\color{ink}GiNaC \enspace / \enspace C++17}
+\fancyfoot[R]{\small\sffamily\thepage\quad / \quad 4}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\newcommand{\topic}[2]{\par{\color{pine}\sffamily\bfseries #1}\par
+  {\LARGE\sffamily\bfseries\color{ink}#2}\par\medskip}
+\newcommand{\subt}[1]{\par\smallskip{\large\sffamily\bfseries\color{pine}#1}\par}
+\newcommand{\ang}[1]{\langle #1\rangle}
+\newcommand{\PT}{\mathrm{PT}}
+\newcommand{\ii}{\mathrm{i}}
+\newcommand{\upstep}[1]{\textcolor{rust}{\boldsymbol{#1}}}
+\begin{document}
+\topic{01 \quad Method}{What makes a shorter amplitude trustworthy?}
+A five-gluon expression can require more terms on the way to fewer. On the
+11-term plateau released with Heinrich, Xu and Zhang~\cite{hxz,packets}, Spinach
+first produces 12 terms. Fourteen exact moves recover a single Parke--Taylor
+term. This report follows that derivation and separates three questions.
+\begin{itemize}
+\setlength\itemsep{1pt}
+\item Can the solver find a shorter expression within a specified budget?
+\item Does each equation hold throughout the declared common domain?
+\item Does the input represent the expected amplitude in our conventions?
+\end{itemize}
+\subt{From momenta to bracket equations}
+For a null momentum in signature $(+---)$ choose independent spinors with
+\[
+ p_{\alpha\dot\alpha}=
+ \begin{pmatrix} E+p_z & p_x-\ii p_y\\ p_x+\ii p_y & E-p_z\end{pmatrix}
+ =\lambda\tilde\lambda^{\,T}.
+\]
+Take $A_{ij}=\ang{ij}=\det(\lambda_i,\lambda_j)$ and
+$B_{ij}=[ij]=\det(\tilde\lambda_j,\tilde\lambda_i)$. Reversing the dotted
+determinant gives $s_{ij}=A_{ij}B_{ji}=2p_i\cdot p_j$.
+The two-dimensional determinant identity and the projection of
+$\sum_{r\in S}p_r=0$ give our local rules
+\begin{align*}
+ A_{ij}A_{kl}-A_{ik}A_{jl}+A_{il}A_{jk}&=0, &
+ \sum_{r\in S} A_{ir} B_{rj}&=0 .
+\end{align*}
+The first identity also holds for $B$. The second requires an explicit
+all-outgoing set $S$, with all its members and both endpoints declared
+massless. Other sets and spectators do not silently enter the sum.
+
+\subt{Where is a rewrite defined?}
+The source domain includes every recorded denominator, even after cancellation.
+For $X=A_{12}A_{34}$, $Y=A_{13}A_{24}$ and $Z=A_{14}A_{23}$, Schouten gives
+\[
+ \frac1Y-\frac1Z=\frac{Z-Y}{YZ}=-\frac{X}{YZ},\qquad YZ\ne0 .
+\]
+This identity still holds at $X=0$. To discover it from reciprocal terms,
+compare their Laurent exponents. Whenever $v_T(a)>v_U(a)$, removing one
+factor $a$ from $T$ leaves $v_T(a)-1\ge v_U(a)$. A pole exposed this way
+already occurs in $U$. Composite denominators remain opaque during this
+comparison. In C++, pass guards lost to eager GiNaC cancellation explicitly.
+The proof is conditional on the domain. Its nonemptiness is checked separately
+for the benchmark points.
+\newpage
+\topic{02 \quad Derivation}{Escaping the five-gluon plateau}
+We start at the public 11-term intermediate state in Sec.~4.2 of~\cite{hxz}.
+Spinach finds a different path from the one illustrated there. To follow
+the first three moves, leave eight summands alone and pull this common
+multiplier out of the other three:
+\[
+ K=\frac{A_{12}}{A_{13}A_{24}A_{35}A_{45}B_{12}B_{14}B_{45}} .
+\]
+The three summands are $K(T_1+T_2+T_3)$, where
+\begin{align*}
+ T_1&=A_{15}B_{45}A_{24}B_{14}B_{45},\\
+ T_2&=A_{12}A_{23}B_{13}B_{24}B_{45},\\
+ T_3&=-A_{12}^2B_{15}B_{24}B_{14}.
+\end{align*}
+\textbf{1. Split.} Project momentum conservation between legs 1 and 4.
+Antisymmetry gives $A_{15}B_{45}=A_{12}B_{24}+A_{13}B_{34}$. Thus
+\[
+ T_1=\underbrace{A_{12}B_{24}A_{24}B_{14}B_{45}}_{P}
+    +\underbrace{A_{13}B_{34}A_{24}B_{14}B_{45}}_{Q}.
+\]
+This costs one extra term. A rule requiring an immediate decrease rejects it.
+
+\textbf{2. Collect.} Use endpoints 2 and 1. The new $P$ pairs with $T_2$:
+\[
+ P+T_2=A_{12}B_{24}B_{45}(A_{24}B_{14}+A_{23}B_{13})
+       =-A_{12}B_{24}B_{45}A_{25}B_{15}.
+\]
+\textbf{3. Contract.} With endpoints 2 and 4 the parenthesis below is
+$A_{23}B_{34}$:
+\[
+ P+T_2+T_3=-A_{12}B_{24}B_{15}(A_{25}B_{45}+A_{12}B_{14})
+           =-A_{12}B_{24}B_{15}A_{23}B_{34}.
+\]
+Together with $Q$, just two terms remain from the three. The full replay
+visits these term counts, with increases highlighted:
+\[
+11\to\upstep{12}\to11\to10\to9\to\upstep{10}\to9\to8\to7\to6\to5\to4\to3\to2\to1 .
+\]
+The endpoint, with the cyclic sign from $A_{51}=-A_{15}$, is
+\[
+ \boxed{\PT(1,2)=-\frac{A_{12}^3}{A_{15}A_{23}A_{34}A_{45}}}.
+\]
+The verifier constructs the signed zero polynomial from each recorded set
+and pivot and subtracts its multiple. It checks the supplied source, guards,
+summand, exact states and endpoint without rerunning the traversal.
+\newpage
+\topic{03 \quad Cross-checks}{Amplitude identities and physical kinematics}
+\subt{An independent symbolic chart}
+Write $\lambda_i=(x_i,y_i)$ in the basis $(\lambda_1,\lambda_2)$ and
+$\tilde\lambda_i=(r_i,s_i)$ in $(\tilde\lambda_3,\tilde\lambda_4)$. Keep
+the two basis determinants arbitrary. At five points choose
+\begin{align*}
+ x&=(1,0,a,b,c), & y&=(0,1,d,e,f),\\
+ r&=(-a-cu,-d-fu,1,0,u), & s&=(-b-cv,-e-fv,0,1,v).
+\end{align*}
+All four row contractions vanish identically. Substitution and rational
+normalization on this dense chart give zero residuals for the plateau minus
+$\PT(1,2)$ and the 60-term FeynCalc packet plus $8\PT(1,3)$. Here
+$\PT(i,j)=A_{ij}^4/\prod_{k=1}^5 A_{k,k+1}$ with cyclic labels.
+The chart is used only in tests. It supplies no rewrite hints.
+
+At five and six points two additional rational samples solve for the last
+two dotted spinors. All original guards hold. Scaling one leg by
+$(\lambda,\tilde\lambda)\mapsto(2\lambda,\tilde\lambda/2)$ gives factors
+$4$ and $1/4$ for negative and positive helicities, respectively.
+The split six-gluon packet agrees with half the two-residue BCFW formula at
+both points. That normalization check is pointwise. The reduction of the
+packet itself has an exact replay. A separate four-point test repeats a
+complex check at 80 decimal digits with absolute tolerance $10^{-65}$.
+
+\subt{The finite-gap ratio in Appendix A}
+For the physical spinors of Prygarin et al.~\cite{qcd}, take
+$\tilde\lambda_i=\lambda_i^*$, so $[ij]=\ang{ji}^*$. Our independent point is
+\[
+ \begin{pmatrix}0&8&5&7&1&3\\
+ 22&0&-1-\ii&-2+\ii&17-7\ii&-12+3\ii\end{pmatrix}.
+\]
+Cross legs 2, 5 and 6 by negating only their dotted spinors in the outgoing
+sum. In physical variables $p_2+Q=p_1+P$, with $P=p_3+p_4$, $Q=p_5+p_6$.
+The ordered chain $\ang{i|PQ|j}=\sum_{l\in P,m\in Q}A_{il}B_{lm}A_{mj}$
+yields the exact Eq.~(A.3) ratio
+\[
+ \rho=\frac{153\cdot4545\,A_{23}A_{16}}
+ {\ang{2|PQ|6}\ang{1|QP|3}}
+ =\frac{15905295-23816943\,\ii}{327646309}.
+\]
+Signed light-cone invariants independently give both Eq.~(B.1) tests
+$|\rho|^2=vw$ and $|1-\rho|^2=U(1-v)(1-w)$. For Eq.~(E.3), replace the
+two columns of $P$ by three using the orthonormal vectors $(1,2,-2)/3$
+and $(2,1,2)/3$. Two nonzero cluster contributions telescope to
+$P^-/q^*-\zeta_{\rm last}$ exactly. These checks concern kinematics only.
+\newpage
+\topic{04 \quad Measurements}{What the search budget bought}
+GiNaC collects Laurent summands under fixed bracket orientation. The solver
+minimizes expanded term count, then tree size ignoring unit signs. Greedy
+accepts only term drops. Best-first search keeps up to 32 alternatives,
+deduplicates exact states and uses seeded tie breaking. This lets small
+examples cross a plateau without training or rollout evaluations.
+
+\begin{center}
+\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Input & Method & Terms out & Moves tried & CPU ms & Wall ms & Peak KiB\\
+\midrule
+11 & Legacy & 11 & --- & 0.27 & 0.29 & 4,480\\
+   & Greedy & 11 & 35 & 1.91 & 1.96 & 4,848\\
+   & Search & \textbf{1} & 454 & 20.61 & 20.92 & 5,536\\
+\addlinespace
+60 & Legacy & 60 & --- & 1.95 & 2.15 & 5,136\\
+   & Greedy & 6 & 2,908 & 120.51 & 124.10 & 8,048\\
+   & Search & \textbf{1} & 3,217 & 238.16 & 250.58 & 16,064\\
+\addlinespace
+634 & Legacy & 634 & --- & 49.65 & 51.06 & 10,560\\
+    & Greedy & 625 & 4,000 & 946.77 & 980.98 & 28,992\\
+    & Search & 625 & 4,000 & 2,893.44 & 3,008.78 & 75,568\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small Apple M3, macOS arm64, release build, GiNaC 1.8.10. Medians of three
+fresh processes, each with a 60\,s timeout. Timings cover the call, including
+replay where applicable. Peak RSS includes setup. Legacy is one contextual
+call. Both new modes use 4,000 attempts, depth 48, growth 2 and seed 0.}
+
+\subt{Limits and comparisons}
+The 60-term example reaches Eq.~(23) in 41 moves. At 2,000 attempts and
+depth 16 it stopped at 25 terms. On the 634-term split case, three local
+contractions exhausted the larger candidate budget during exploration.
+Table~4 of~\cite{hxz} gives 82 after its stronger direct pipeline and then
+74 learned or 76 uniform under different budgets. Our result is partial.
+For the separate three-loop cut, Sec.~4.6 reports $134{,}577\to1{,}889$,
+a separate rewrite to 85, then learned reductions to 12 or 9. We did
+not run this cut.
+
+The licensed V4 model uses a shared graph, position-dependent actions and
+46 action features. A faithful correspondence to Spinach's moves remains
+open. The optional ranking callback has no role in verification.
+\begingroup\small
+\renewcommand{\refname}{\sffamily\large\color{pine}Sources and reproducibility}
+\begin{thebibliography}{9}
+\setlength\itemsep{1pt}
+\bibitem{hxz} G. Heinrich, Y. Xu and C. Zhang, \emph{Machine-learning-guided
+simplification of spinor-helicity expressions}, \href{https://arxiv.org/abs/2612.37832}{arXiv:2612.37832}, Secs.~2, 4--6.
+\bibitem{packets} \href{https://github.com/zhang1739331757-ai/1_spinor_mcts/tree/2a1e426c706b95df1b1bfe36ece6131b48cc88ed}{spinor-simplify, revision 2a1e426} (MIT).
+See \texttt{benchmarks/search/README.md} for file names, commands and raw timings.
+\bibitem{qcd} A. Prygarin, C. C. Madjuogang Sandeu and K. Shekh Yusuf,
+\emph{Double discontinuity of planar two-loop QCD amplitudes at a large rapidity gap},
+\href{https://arxiv.org/abs/2612.46098}{arXiv:2612.46098}, Apps.~A, B, E and
+\href{https://arxiv.org/src/2612.46098}{ancillary display checks}.
+\end{thebibliography}
+\endgroup
+\end{document}

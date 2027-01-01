@@ -2,6 +2,8 @@
 
 ## Implemented and tested
 
+- [Exact amplitude search](../reference/search-cli.md) includes a stable massless expression codec, domain guards, greedy and bounded best-first reduction, and independent replay.
+- Public massless phase-space evaluation supports exact complex rationals and arbitrary-precision floating spinors.
 - Rational bracket expressions support `to_mandelstam` in sums, products, and powers. Matching integer multiplicities convert on either side of a fraction.
 - Two exact rational massless four-point scattering fixtures check a four-gluon tree amplitude, Lorentz invariants, and a mixed bracket ratio. The fixtures live in `tests/test_amplitudes.cpp`.
 - Explicit kinematic contexts supply diagonal mass-shell rules and Mandelstam relations for declared all-outgoing sets of massless momenta.
@@ -20,9 +22,9 @@
 ## Open kinematics work
 
 - Momentum-conservation reduction involving massive legs and configurable particle ordering
-- A public phase-space evaluation interface and optional finite-field evaluation
+- Massive phase-space evaluation and optional finite-field evaluation
 
 ## Open compatibility work
 
-- Expression import/export and a stable text format for reconstructed rational terms
+- Additional interchange formats for signed cut momenta and complex coefficients
 - Conventions and round-trip tests for SpinorHelicity4D-style notation and Antares-style stored terms

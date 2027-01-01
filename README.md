@@ -83,6 +83,18 @@ int main() {
 
 The amplitude example simplifies an Antares-style rational term and reduces a Schouten combination to zero. The amplitude regression test evaluates the angle and square forms of a four-gluon tree amplitude at two exact rational scattering points. [C++ example](examples/amplitude_basis.cpp) · [Phase-space fixtures](tests/test_amplitudes.cpp)
 
+## Exact amplitude search
+
+The opt-in `simplify_amplitude` API returns a GiNaC expression, its domain and a derivation. The existing `simplify_spinor` API is unchanged. With exploration enabled, the published five-gluon plateau goes from 11 to 12 terms on the first step and reaches one term after 14 steps. Greedy reduction stops at 11.
+
+```sh
+build/examples/amplitude_search
+build/spinach search examples/search.yaml --explore --seed 0 > build/proof.json
+build/spinach verify examples/search.yaml build/proof.json
+```
+
+[Search, replay and phase space](docs/reference/search-cli.md) · [C++ example](examples/amplitude_search.cpp) · [Reproduce the measured comparisons](benchmarks/search/README.md) · [Worked report (PDF)](benchmarks/search/report.pdf)
+
 ## Closed fermion traces in symbolic D
 
 After applying Feynman rules to a diagram, write each closed-line numerator as a sum of ordered gamma words with commuting coefficients. Spinach reduces these words on the CPU and returns an expanded GiNaC expression. For example, contracting the repeated index in the following trace gives `4*(2-D)*dot("p","q")`.
@@ -192,4 +204,4 @@ Implemented:
 
 ## Roadmap
 
-Open algebra work includes open fermion chains and contractions between multiple traces, massive vector normalization and polarization sums, and further dimension-dependent tensor identities. Planned kinematics and interoperability work includes more general phase-space evaluation and a stable text format for reconstructed rational terms. [Full roadmap](docs/development/roadmap.md)
+Open algebra work includes open fermion chains and contractions between multiple traces, massive vector normalization and polarization sums, and further dimension-dependent tensor identities. The massless evaluator supports exact complex rationals and high-precision spinors. The interchange codec supports rational bracket expressions. [Full roadmap](docs/development/roadmap.md)
