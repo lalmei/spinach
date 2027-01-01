@@ -11,7 +11,7 @@
 \fancyhead[L]{\small\sffamily\color{pine}\textbf{SPINACH}\quad COMPUTATIONAL PHYSICS}
 \fancyhead[R]{\small\sffamily\color{ink}EXACT AMPLITUDE SEARCH}
 \fancyfoot[L]{\small\sffamily\color{ink}GiNaC \enspace / \enspace C++17}
-\fancyfoot[R]{\small\sffamily\thepage\quad / \quad 4}
+\fancyfoot[R]{\small\sffamily\thepage\quad / \quad 5}
 \setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
 \newcommand{\topic}[2]{\par{\color{pine}\sffamily\bfseries #1}\par
   {\LARGE\sffamily\bfseries\color{ink}#2}\par\medskip}
@@ -125,15 +125,15 @@ All four row contractions vanish identically. Substitution and rational
 normalization on this dense chart give zero residuals for the plateau minus
 $\PT(1,2)$ and the 60-term FeynCalc packet plus $8\PT(1,3)$. Here
 $\PT(i,j)=A_{ij}^4/\prod_{k=1}^5 A_{k,k+1}$ with cyclic labels.
-The chart is used only in tests. It supplies no rewrite hints.
+This five-point oracle supplies no rewrite hints.
 
 At five and six points two additional rational samples solve for the last
 two dotted spinors. All original guards hold. Scaling one leg by
 $(\lambda,\tilde\lambda)\mapsto(2\lambda,\tilde\lambda/2)$ gives factors
 $4$ and $1/4$ for negative and positive helicities, respectively.
 The split six-gluon packet agrees with half the two-residue BCFW formula at
-both points. That normalization check is pointwise. The reduction of the
-packet itself has an exact replay. A separate four-point test repeats a
+both points. The next page gives a separate symbolic check of this
+normalization. A separate four-point test repeats a
 complex check at 80 decimal digits with absolute tolerance $10^{-65}$.
 
 \subt{The finite-gap ratio in Appendix A}
@@ -158,7 +158,54 @@ two columns of $P$ by three using the orthonormal vectors $(1,2,-2)/3$
 and $(2,1,2)/3$. Two nonzero cluster contributions telescope to
 $P^-/q^*-\zeta_{\rm last}$ exactly. These checks concern kinematics only.
 \newpage
-\topic{04 \quad Measurements}{What the search budget bought}
+\topic{04 \quad Split helicity}{Where the six-gluon cancellations occur}
+On the $({-}{-}{-}{+}{+}{+})$ packet, the old solver tried 4,000 local
+moves and accepted three, leaving 625 terms. A local scan repeatedly
+revisited hundreds of summands. We now use the channel structure of
+Eq.~(34) in~\cite{hxz} before starting the local traversal.
+
+\subt{Clear the poles in two stages}
+Group terms by their three-particle denominators. Write
+$D_{ijk}=A_{ij}B_{ij}+A_{ik}B_{ik}+A_{jk}B_{jk}=-s_{ijk}$.
+For each group $g$, let $L_g$ be the least common multiple of the displayed
+poles, including bracket powers, and put $N_g=\sum_{t\in g}L_g t$.
+Take $L=\mathrm{lcm}_g L_g$. The amplitude is $N/L$ with
+$N=\sum_g (L/L_g)N_g$. Collecting $N_g$ before multiplying by the
+missing factors keeps the intermediate expansions small.
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Channel & No composite & $D_{123}$ & $D_{126}$ & $D_{156}$\\\midrule
+Input summands & 84 & 151 & 292 & 107\\
+Chart monomials in $N_g$ & 66 & 26 & 72 & 106\\\bottomrule
+\end{tabular}
+\end{center}
+
+\subt{A reversible change of coordinates}
+Among disjoint pairs of input poles, the smallest estimated expansion
+selects $A=A_{15}$ and $B=B_{24}$. Write $x_i$ and $y_i$ for the spinor
+coordinates in the two bases. Cramer's rule and momentum conservation give
+\[
+ x_i=(A_{i5},A_{1i})/A,\qquad y_i=(B_{i4},B_{2i})/B,\qquad
+ (y_1,y_5)=-\sum_{i\ne1,5}(x_{i1}y_i,x_{i2}y_i).
+\]
+The four basis vectors have unit coordinates. Twelve components and
+both scales remain free. For instance,
+$A_{23}=A(x_{21}x_{32}-x_{22}x_{31})$ replaces two monomials by one
+bracket on the way back. In $N$, exact division by monomial factors
+preserves support. Dividing by $B_{14}$ and then $D_{123}$ gives
+$1,390\to674\to263$ chart monomials.
+
+\subt{Lift and verify}
+Subtract translated images of one or two brackets when the residual loses
+at least two terms per bracket product. Lift the remainder by the ratios
+above. This yields \textbf{50 bracket terms}. Inverse powers of $A,B$ now
+reach four and three, respectively. Both poles were already required.
+Replay clears the entire difference and checks its polynomial coefficients.
+An independent test in bases $(1,5)$ and $(3,4)$ clears the two BCFW
+residues and the compact answer. The difference from half the BCFW sum
+vanishes identically. The BCFW sandwich denominator enters only this test.
+\newpage
+\topic{05 \quad Measurements}{What the search budget bought}
 GiNaC collects Laurent summands under fixed bracket orientation. The solver
 minimizes expanded term count, then tree size ignoring unit signs. Greedy
 accepts only term drops. Best-first search keeps up to 32 alternatives,
@@ -171,31 +218,32 @@ examples cross a plateau without training or rollout evaluations.
 \toprule
 Input & Method & Terms out & Moves tried & CPU ms & Wall ms & Peak KiB\\
 \midrule
-11 & Legacy & 11 & --- & 0.27 & 0.29 & 4,480\\
-   & Greedy & 11 & 35 & 1.91 & 1.96 & 4,848\\
-   & Search & \textbf{1} & 454 & 20.61 & 20.92 & 5,536\\
+11 & Legacy & 11 & --- & 0.25 & 0.25 & 4,496\\
+   & Greedy & 11 & 35 & 1.70 & 1.70 & 4,800\\
+   & Search & \textbf{1} & 454 & 17.89 & 17.91 & 5,584\\
 \addlinespace
-60 & Legacy & 60 & --- & 1.95 & 2.15 & 5,136\\
-   & Greedy & 6 & 2,908 & 120.51 & 124.10 & 8,048\\
-   & Search & \textbf{1} & 3,217 & 238.16 & 250.58 & 16,064\\
+60 & Legacy & 60 & --- & 1.39 & 1.39 & 5,120\\
+   & Greedy & 6 & 2,908 & 92.20 & 92.23 & 7,904\\
+   & Search & \textbf{1} & 3,217 & 169.72 & 169.83 & 16,080\\
 \addlinespace
-634 & Legacy & 634 & --- & 49.65 & 51.06 & 10,560\\
-    & Greedy & 625 & 4,000 & 946.77 & 980.98 & 28,992\\
-    & Search & 625 & 4,000 & 2,893.44 & 3,008.78 & 75,568\\
+634 & Legacy & 634 & --- & 38.91 & 38.92 & 10,400\\
+    & Direct & 50 & 0 & 1,481.78 & 1,483.52 & 38,784\\
+    & Greedy & 40 & 1,983 & 1,538.24 & 1,540.57 & 39,344\\
+    & Search & \textbf{39} & 4,000 & 1,791.47 & 1,793.38 & 55,856\\
 \bottomrule
 \end{tabular}
 \end{center}
 {\small Apple M3, macOS arm64, release build, GiNaC 1.8.10. Medians of three
 fresh processes, each with a 60\,s timeout. Timings cover the call, including
 replay where applicable. Peak RSS includes setup. Legacy is one contextual
-call. Both new modes use 4,000 attempts, depth 48, growth 2 and seed 0.}
+call. Direct has zero local budget. Greedy and search allow 4,000 attempts, depth 48, growth 2 and seed 0.}
 
 \subt{Limits and comparisons}
 The 60-term example reaches Eq.~(23) in 41 moves. At 2,000 attempts and
-depth 16 it stopped at 25 terms. On the 634-term split case, three local
-contractions exhausted the larger candidate budget during exploration.
-Table~4 of~\cite{hxz} gives 82 after its stronger direct pipeline and then
-74 learned or 76 uniform under different budgets. Our result is partial.
+depth 16 it stopped at 25 terms. On split six, greedy stopped at 40.
+Exploration exhausted its budget at 39 after 17 local moves.
+Table~4 of~\cite{hxz} gives 82 direct, then 74 learned or 76 uniform.
+Our cross-channel lift and budgets differ. No optimality is implied.
 For the separate three-loop cut, Sec.~4.6 reports $134{,}577\to1{,}889$,
 a separate rewrite to 85, then learned reductions to 12 or 9. We did
 not run this cut.
