@@ -204,6 +204,14 @@ Replay clears the entire difference and checks its polynomial coefficients.
 An independent test in bases $(1,5)$ and $(3,4)$ clears the two BCFW
 residues and the compact answer. The difference from half the BCFW sum
 vanishes identically. The BCFW sandwich denominator enters only this test.
+
+\subt{An independent replay in the authors' code}
+The counter in~\cite{packets} confirms 634, 50, 40 and 39 terms. We gave
+its verifier 34 consecutive equations across three paths, each recast as
+a fresh chart equality on $(1,2)$ and $(3,4)$. All cross-products vanish.
+The 44 input guards give 41 distinct polynomials up to scaling. Every
+inverse base occurs in the source. The verifier also found a rational
+common-domain witness. This audit runs separately from the timings.
 \newpage
 \topic{05 \quad Measurements}{What the search budget bought}
 GiNaC collects Laurent summands under fixed bracket orientation. The solver
@@ -227,23 +235,27 @@ Input & Method & Terms out & Moves tried & CPU ms & Wall ms & Peak KiB\\
    & Search & \textbf{1} & 3,217 & 169.72 & 169.83 & 16,080\\
 \addlinespace
 634 & Legacy & 634 & --- & 38.91 & 38.92 & 10,400\\
-    & Direct & 50 & 0 & 1,481.78 & 1,483.52 & 38,784\\
+    & Chart only & 50 & 0 & 1,481.78 & 1,483.52 & 38,784\\
     & Greedy & 40 & 1,983 & 1,538.24 & 1,540.57 & 39,344\\
     & Search & \textbf{39} & 4,000 & 1,791.47 & 1,793.38 & 55,856\\
 \bottomrule
 \end{tabular}
 \end{center}
-{\small Apple M3, macOS arm64, release build, GiNaC 1.8.10. Medians of three
+{\small Apple M3, macOS arm64, release \texttt{4ae7cf6}, GiNaC 1.8.10. Medians of three
 fresh processes, each with a 60\,s timeout. Timings cover the call, including
 replay where applicable. Peak RSS includes setup. Legacy is one contextual
-call. Direct has zero local budget. Greedy and search allow 4,000 attempts, depth 48, growth 2 and seed 0.}
+call. Chart only has zero local budget. Greedy and search allow 4,000 attempts, depth 48, growth 2 and seed 0.}
 
 \subt{Limits and comparisons}
 The 60-term example reaches Eq.~(23) in 41 moves. At 2,000 attempts and
-depth 16 it stopped at 25 terms. On split six, greedy stopped at 40.
-Exploration exhausted its budget at 39 after 17 local moves.
-Table~4 of~\cite{hxz} gives 82 direct, then 74 learned or 76 uniform.
-Our cross-channel lift and budgets differ. No optimality is implied.
+depth 16 it stopped at 25 terms. For split six, direct simplification
+in Sec.~2.3.1 of~\cite{hxz} includes greedy identities. The closest
+comparison is thus 40 versus 82. Both Spinach traversals start at 50.
+Exploration takes a $40\to40\to39$ detour, then seven more moves
+shrink the tree at fixed count. Table~4 reports $82\to74$ learned
+and $82\to76$ uniform, with up to 8,192 root visits and 7,200 seconds
+per arm. The release omits the historical paths, so we cannot recount
+the 74 terms or compare their guards. The search budgets differ.
 For the separate three-loop cut, Sec.~4.6 reports $134{,}577\to1{,}889$,
 a separate rewrite to 85, then learned reductions to 12 or 9. We did
 not run this cut.
