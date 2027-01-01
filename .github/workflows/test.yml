@@ -17,3 +17,5 @@ jobs:
       - run: meson setup build -Dbuild_cli=enabled -Dbuild_tests=true
       - run: meson compile -C build
       - run: meson test -C build --print-errorlogs
+        env:
+          SPINACH_FULL_SEARCH: "1"

@@ -192,11 +192,20 @@ void check_tree(const char *path, const ex &reference,
       auto it =
           std::find_if(steps.begin(), steps.end(),
                        [](const RewriteStep &s) { return s.rule == "chart"; });
-      require(it != steps.end() &&
-                  amplitude_score(decode_expression(it->after)).terms <= 82 &&
-                  amplitude_score(result.expression).terms <=
-                      (options.max_candidates == 4000 ? 40u : 50u),
-              "split chart reduction");
+      require(it != steps.end() && result.proof.nonzero.size() == 41 &&
+                  amplitude_score(source).terms == 634 &&
+                  amplitude_score(decode_expression(it->after)).terms == 50,
+              "split chart count and guard set");
+      const auto terms = amplitude_score(result.expression).terms;
+      if (options.max_candidates == 4000) {
+        require(terms == (explore ? 39u : 40u), "split full-budget count");
+        const auto expanded = result.expression.expand();
+        require(expanded.ldegree(spa("1", "5")) == -4 &&
+                    expanded.ldegree(spb("2", "4")) == -3,
+                "split pivot pole orders");
+      } else {
+        require(terms <= 50, "split bounded reduction");
+      }
       if (explore)
         check_six_chart(result.expression);
     }
@@ -218,9 +227,10 @@ void check_tree(const char *path, const ex &reference,
       for (auto &component : leg.square)
         component /= 2;
       const numeric factor = helicities[i] == '-' ? numeric(4) : numeric(1, 4);
-      require(evaluate_massless(source, scaled, guards) == value * factor,
-              std::string(path) + " little-group weight at leg " +
-                  to_string(i + 1));
+      for (const auto &expression : {source, outputs.back()})
+        require(evaluate_massless(expression, scaled, guards) == value * factor,
+                std::string(path) + " little-group weight at leg " +
+                    to_string(i + 1));
     }
   }
 }
