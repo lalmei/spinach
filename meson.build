@@ -26,6 +26,11 @@ public_include = include_directories('include')
 spinach_sources = files(
   'src/chain.cpp',
   'src/dirac.cpp',
+  'src/expression.cpp',
+  'src/phase_space.cpp',
+  'src/rewrite.cpp',
+  'src/search.cpp',
+  'src/verify.cpp',
   'src/format.cpp',
   'src/kinematics.cpp',
   'src/massive.cpp',
@@ -61,6 +66,9 @@ if build_cli
 endif
 
 install_headers(
+  'include/spinach/expression.hpp',
+  'include/spinach/phase_space.hpp',
+  'include/spinach/search.hpp',
   'include/spinach/chain.hpp',
   'include/spinach/dirac.hpp',
   'include/spinach/format.hpp',

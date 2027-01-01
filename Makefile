@@ -27,6 +27,7 @@ distclean:
 example: build
 	"$(BUILD_DIR)/examples/basic"
 	"$(BUILD_DIR)/examples/amplitude_basis"
+	"$(BUILD_DIR)/examples/amplitude_search"
 
 cli-example: build
 	"$(BUILD_DIR)/spinach" eval examples/four_point.yaml

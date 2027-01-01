@@ -10,9 +10,12 @@
 
 #include <spinach/chain.hpp>
 #include <spinach/dirac.hpp>
+#include <spinach/expression.hpp>
 #include <spinach/format.hpp>
 #include <spinach/kinematics.hpp>
 #include <spinach/massive.hpp>
+#include <spinach/phase_space.hpp>
+#include <spinach/search.hpp>
 #include <spinach/simplify.hpp>
 #include <spinach/spinor.hpp>
 #include <spinach/symbols.hpp>

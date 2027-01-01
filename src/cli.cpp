@@ -4,6 +4,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <exception>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <set>
@@ -394,7 +395,11 @@ GiNaC::ex ExpressionParser::parse_expression_map(const YAML::Node &node) {
     if (!value || !value.IsScalar()) {
       throw std::runtime_error("number must be a scalar");
     }
-    return GiNaC::numeric(value.as<long>());
+    try {
+      return GiNaC::numeric(value.as<long>());
+    } catch (const YAML::BadConversion &) {
+      return spinach::parse_rational(value.as<std::string>());
+    }
   }
 
   throw std::runtime_error("unknown expression operator: " + op);
@@ -429,6 +434,216 @@ std::string format_expression(const GiNaC::ex &expression,
     return spinach::format_latex(expression);
   }
   return "";
+}
+
+std::string json_string(const std::string &value) {
+  std::ostringstream out;
+  out << '"';
+  for (unsigned char c : value) {
+    switch (c) {
+    case '"':
+      out << "\\\"";
+      break;
+    case '\\':
+      out << "\\\\";
+      break;
+    default:
+      if (c < 0x20 || c == 0x7f)
+        out << "\\u00" << std::hex << std::setw(2) << std::setfill('0')
+            << static_cast<unsigned>(c) << std::dec;
+      else
+        out << static_cast<char>(c);
+    }
+  }
+  out << '"';
+  return out.str();
+}
+
+void print_string_array(const std::vector<std::string> &values) {
+  std::cout << '[';
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    if (i)
+      std::cout << ',';
+    std::cout << json_string(values[i]);
+  }
+  std::cout << ']';
+}
+
+// Normalize YAML shorthand only for source trees. Claims use the canonical
+// codec verbatim, so a hidden cancelled denominator cannot enter a proof.
+std::string node_as_json(const YAML::Node &node, bool source = false,
+                         unsigned depth = 0) {
+  if (depth > 260)
+    throw std::runtime_error("expression nesting too deep");
+  if (source && node.IsMap() && node.size() == 1) {
+    if (const auto neg = node["neg"])
+      return R"({"mul":[{"number":"-1"},)" +
+             node_as_json(neg, true, depth + 1) + "]}";
+    if (const auto power = node["pow"]; power && power.IsMap() &&
+                                        power.size() == 2 && power["base"] &&
+                                        power["exponent"])
+      return R"({"pow":[)" + node_as_json(power["base"], true, depth + 1) +
+             "," + node_as_json(power["exponent"], true, depth + 1) + "]}";
+  }
+  if (node.IsScalar())
+    return json_string(node.as<std::string>());
+  if (node.IsSequence()) {
+    std::string result = "[";
+    for (std::size_t i = 0; i < node.size(); ++i) {
+      if (i)
+        result += ',';
+      result += node_as_json(node[i], source, depth + 1);
+    }
+    return result + ']';
+  }
+  if (node.IsMap()) {
+    std::string result = "{";
+    bool first = true;
+    for (const auto &entry : node) {
+      if (!first)
+        result += ',';
+      first = false;
+      result += json_string(entry.first.as<std::string>()) + ':' +
+                node_as_json(entry.second, source, depth + 1);
+    }
+    return result + '}';
+  }
+  throw std::runtime_error("missing JSON value");
+}
+
+spinach::KinematicContext parse_kinematics(const YAML::Node &node);
+
+spinach::Amplitude load_search_input(const std::string &path) {
+  const auto document = YAML::LoadFile(path);
+  spinach::Amplitude input;
+  if (document["kinematics"]) {
+    input.context = parse_kinematics(document["kinematics"]);
+    if (!input.context.massive_labels().empty())
+      throw std::runtime_error("search input cannot declare massive momenta");
+  }
+  const auto parse = [&](const YAML::Node &node) {
+    return spinach::decode_expression(node_as_json(node, true), &input.nonzero);
+  };
+  input.expression =
+      parse(document["expression"] ? document["expression"] : document);
+  if (const auto guards = document["nonzero"]) {
+    if (!guards.IsSequence())
+      throw std::runtime_error("nonzero must be a sequence of expressions");
+    for (const auto &guard : guards) {
+      const auto value = parse(guard);
+      input.nonzero.push_back(value);
+    }
+  }
+  return input;
+}
+
+int search_yaml_file(const std::string &path,
+                     const spinach::SearchOptions &options) {
+  auto input = load_search_input(path);
+  const auto result = spinach::simplify_amplitude(input, options);
+  const auto &proof = result.proof;
+  const auto score = spinach::amplitude_score(result.expression);
+  std::cout << "{\"expression\":"
+            << spinach::encode_expression(result.expression)
+            << ",\"proof\":{\"source\":" << json_string(proof.source)
+            << ",\"endpoint\":" << json_string(proof.endpoint)
+            << ",\"nonzero\":";
+  print_string_array(proof.nonzero);
+  std::cout << ",\"steps\":[";
+  for (std::size_t i = 0; i < proof.steps.size(); ++i) {
+    const auto &step = proof.steps[i];
+    if (i)
+      std::cout << ',';
+    std::cout << "{\"rule\":" << json_string(step.rule)
+              << ",\"before\":" << json_string(step.before)
+              << ",\"after\":" << json_string(step.after)
+              << ",\"term\":" << json_string(step.term) << ",\"labels\":";
+    print_string_array(step.labels);
+    std::cout << ",\"conserved\":";
+    print_string_array(step.conserved);
+    std::cout << '}';
+  }
+  std::cout << "]},\"termination\":" << json_string(result.termination)
+            << ",\"states\":" << result.states
+            << ",\"candidates\":" << result.candidates << ",\"initial_terms\":"
+            << spinach::amplitude_score(input.expression).terms
+            << ",\"final_terms\":" << score.terms
+            << ",\"nodes\":" << score.nodes << "}\n";
+  return 0;
+}
+
+std::vector<std::string> yaml_strings(const YAML::Node &node,
+                                      const std::string &where) {
+  if (!node || !node.IsSequence())
+    throw std::runtime_error(where + " must be an array");
+  std::vector<std::string> result;
+  for (const auto &item : node)
+    result.push_back(require_label(item, where));
+  return result;
+}
+
+void require_fields(const YAML::Node &node,
+                    const std::set<std::string> &expected,
+                    const std::string &where) {
+  if (!node.IsMap())
+    throw std::runtime_error(where + " must be an object");
+  std::set<std::string> actual;
+  for (const auto &entry : node)
+    actual.insert(entry.first.as<std::string>());
+  if (actual != expected || node.size() != expected.size())
+    throw std::runtime_error(where + " has invalid fields");
+}
+
+spinach::RewriteStep parse_step(const YAML::Node &node) {
+  require_fields(node,
+                 {"rule", "before", "after", "term", "labels", "conserved"},
+                 "proof step");
+  spinach::RewriteStep step;
+  step.rule = require_label(node["rule"], "step.rule");
+  step.before = require_label(node["before"], "step.before");
+  step.after = require_label(node["after"], "step.after");
+  step.term = require_label(node["term"], "step.term");
+  step.labels = yaml_strings(node["labels"], "step.labels");
+  step.conserved = yaml_strings(node["conserved"], "step.conserved");
+  return step;
+}
+
+int verify_json_file(const std::string &input_path,
+                     const std::string &proof_path) {
+  auto input = load_search_input(input_path);
+  const auto document = YAML::LoadFile(proof_path);
+  const auto expression_node = document["expression"];
+  if (!expression_node)
+    throw std::runtime_error("proof is missing expression");
+  const auto expression_text = node_as_json(expression_node);
+  const auto output = spinach::decode_expression(expression_text);
+  if (expression_text != spinach::encode_expression(output))
+    throw std::runtime_error("proof expression is not canonically encoded");
+  const auto p = document["proof"];
+  require_fields(document,
+                 {"expression", "proof", "termination", "states", "candidates",
+                  "initial_terms", "final_terms", "nodes"},
+                 "proof document");
+  require_fields(p, {"source", "endpoint", "nonzero", "steps"}, "proof");
+  spinach::Derivation derivation;
+  derivation.source = require_label(p["source"], "proof.source");
+  derivation.endpoint = require_label(p["endpoint"], "proof.endpoint");
+  derivation.nonzero = yaml_strings(p["nonzero"], "proof.nonzero");
+  if (!p["steps"].IsSequence())
+    throw std::runtime_error("proof.steps must be an array");
+  for (const auto &step : p["steps"])
+    derivation.steps.push_back(parse_step(step));
+  const auto score = spinach::amplitude_score(output);
+  if (document["initial_terms"].as<std::size_t>() !=
+          spinach::amplitude_score(input.expression).terms ||
+      document["final_terms"].as<std::size_t>() != score.terms ||
+      document["nodes"].as<std::size_t>() != score.nodes ||
+      !spinach::verify_derivation(input, output, derivation)) {
+    std::cerr << "verification failed\n";
+    return 1;
+  }
+  std::cout << "verified\n";
+  return 0;
 }
 
 spinach::KinematicContext parse_kinematics(const YAML::Node &node) {
@@ -511,6 +726,8 @@ int main(int argc, char **argv) {
   std::string input_path;
   std::string format;
   bool simplify = false;
+  spinach::SearchOptions options;
+  std::string proof_path;
 
   auto *eval = app.add_subcommand("eval", "Evaluate a YAML expression file");
   eval->add_option("input", input_path, "YAML expression file")
@@ -521,12 +738,40 @@ int main(int argc, char **argv) {
   eval->add_option("-f,--format", format, "Output format")
       ->check(CLI::IsMember({"internal", "latex"}));
 
+  auto *search = app.add_subcommand(
+      "search", "Search and prove a massless amplitude reduction");
+  search->add_option("input", input_path, "YAML expression file")
+      ->required()
+      ->check(CLI::ExistingFile);
+  search->add_flag("--explore", options.explore,
+                   "Explore bounded non-improving rewrites");
+  search->add_option("--budget", options.max_candidates,
+                     "Maximum candidate rewrites");
+  search->add_option("--depth", options.max_depth, "Maximum rewrite depth");
+  search->add_option("--growth", options.max_growth, "Maximum term growth");
+  search->add_option("--seed", options.seed, "Exploration tie-breaking seed");
+
+  auto *verify =
+      app.add_subcommand("verify", "Verify a search proof against its input");
+  verify->add_option("input", input_path, "Trusted YAML expression file")
+      ->required()
+      ->check(CLI::ExistingFile);
+  verify->add_option("proof", proof_path, "JSON output from spinach search")
+      ->required()
+      ->check(CLI::ExistingFile);
+
   app.require_subcommand(1);
 
   try {
     CLI11_PARSE(app, argc, argv);
     if (*eval) {
       return eval_yaml_file(input_path, simplify, format);
+    }
+    if (*search) {
+      return search_yaml_file(input_path, options);
+    }
+    if (*verify) {
+      return verify_json_file(input_path, proof_path);
     }
   } catch (const CLI::ParseError &error) {
     return app.exit(error);
