@@ -513,10 +513,29 @@ std::string node_as_json(const YAML::Node &node, bool source = false,
 
 spinach::KinematicContext parse_kinematics(const YAML::Node &node);
 
+// yaml-cpp's keyed lookup returns just the first occurrence. Never let
+// a second declaration hide a guard, expression or conservation set.
+void check_input_keys(const YAML::Node &node,
+                      const std::set<std::string> &allowed) {
+  if (!node.IsMap())
+    throw std::runtime_error("expected a search input mapping");
+  std::set<std::string> seen;
+  for (const auto &entry : node) {
+    const auto key = require_label(entry.first, "search key");
+    if (!allowed.count(key) || !seen.insert(key).second)
+      throw std::runtime_error("unknown or repeated search key: " + key);
+  }
+}
+
 spinach::Amplitude load_search_input(const std::string &path) {
   const auto document = YAML::LoadFile(path);
   spinach::Amplitude input;
+  if (document["expression"])
+    check_input_keys(document, {"expression", "kinematics", "nonzero", "format",
+                                "simplify"});
   if (document["kinematics"]) {
+    check_input_keys(document["kinematics"],
+                     {"massless", "massive", "momentum_conservation"});
     input.context = parse_kinematics(document["kinematics"]);
     if (!input.context.massive_labels().empty())
       throw std::runtime_error("search input cannot declare massive momenta");

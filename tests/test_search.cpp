@@ -126,6 +126,28 @@ void context_and_budget() {
             verify_derivation(input, 0, result.proof) && calls == 1,
         "policy is advisory");
 }
+
+void short_domains() {
+  const auto a = spa("1", "2"), b = spb("2", "3");
+  Amplitude input{1 / (a * b)};
+  const auto unrestricted = simplify_amplitude(input);
+  for (auto i : {"1", "2", "3", "4"})
+    input.context.assume_massless(i);
+  input.context.assume_momentum_conservation({"1", "2", "3"});
+  reject<std::domain_error>(input);
+  check(!verify_derivation(input, unrestricted.expression, unrestricted.proof),
+        "empty three-point domain in replay");
+  reject<std::domain_error>({1, input.context, {a * b}});
+  reject<std::domain_error>({1 / a, input.context, {spb("1", "2")}});
+  // Each complex three-point branch separately is allowed. A spectator
+  // bracket says nothing about the rank of the internal dotted rows.
+  for (const auto &guard : {a, b})
+    simplify_amplitude({1, input.context, {guard}});
+  simplify_amplitude({1 / a, input.context, {spb("2", "4")}});
+  input.context.assume_momentum_conservation({"1", "2"});
+  reject<std::domain_error>({1, input.context, {sij("1", "2")}});
+}
+
 // Deliberately inhomogeneous, with a single admissible basis and two
 // channels. The projection is zero for any value of either determinant.
 void chart_rules() {
@@ -176,5 +198,6 @@ void chart_rules() {
 int main() {
   rational_rules();
   context_and_budget();
+  short_domains();
   chart_rules();
 }

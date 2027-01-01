@@ -41,6 +41,13 @@ Powers powers(const ex &term) {
 Labels domain(const Amplitude &input) {
   std::set<std::string> guards;
   exset checked;
+  // On a conserved set of n legs the angle and square row spaces are
+  // orthogonal, so their ranks sum to at most n. For n < 4 both cannot
+  // contain a nonzero 2x2 minor, even on different pairs of legs.
+  std::map<Labels, std::set<SpinorSymbolKind>> short_sets;
+  for (const auto &legs : groups(input.context))
+    if (legs.size() < 4)
+      short_sets.try_emplace(legs);
   const auto guard = [&](const ex &x) {
     if (!checked.insert(x).second)
       return;
@@ -49,6 +56,22 @@ Labels domain(const Amplitude &input) {
       throw std::domain_error("identically zero massless denominator");
     if (is_a<numeric>(value))
       return;
+    if (!short_sets.empty()) {
+      for (const auto &[factor, exponent] : powers(value)) {
+        const auto symbol = parse_spinor_symbol(factor);
+        if (!symbol)
+          continue;
+        for (auto &[legs, kinds] : short_sets) {
+          if (!std::binary_search(legs.begin(), legs.end(), symbol->first) ||
+              !std::binary_search(legs.begin(), legs.end(), symbol->second))
+            continue;
+          kinds.insert(symbol->kind);
+          if (symbol->kind == SpinorSymbolKind::Mandelstam || kinds.size() > 1)
+            throw std::domain_error("incompatible nonzero brackets on a "
+                                    "conserved two- or three-leg set");
+        }
+      }
+    }
     // Reject readily provable contradictions without promising a general
     // satisfiability test for a variety with arbitrary rational guards.
     const auto atom = parse_spinor_symbol(value);

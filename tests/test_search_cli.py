@@ -106,6 +106,11 @@ def main(cli: str, fixture: str) -> None:
 
         for source in (
             'expression: {symbol: x}\n',
+            'expression: {number: "1"}\nexpression: {number: "2"}\n',
+            'expression: {number: "1"}\nnonzero: []\nnonzero: [{spa: ["1","1"]}]\n',
+            'expression: {number: "1"}\nnonzerro: [{spa: ["1","1"]}]\n',
+            'expression: {number: "1"}\nkinematics: {}\nkinematics: {}\n',
+            'expression: {number: "1"}\nkinematics: {massless: [1], massless: [2]}\n',
             'expression: {number: "1"}\nnonzero: [{to_mandelstam: {spa: ["1", "2"]}}]\n',
         ):
             unsupported.write_text(source, encoding="utf-8")
